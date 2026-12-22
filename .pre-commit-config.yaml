@@ -8,23 +8,33 @@ repos:
       - id: check-json
       - id: pretty-format-json
         args: [--autofix, --indent=2]
-      - id: check-csv
       - id: check-shebang-scripts-are-executable
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=5000]
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.5.0
+  # Run ruff and pyright through uv, so the hooks and the Makefile share the
+  # versions in uv.lock and the rules in pyproject.toml.
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix]
+        name: ruff
+        entry: uv run --extra dev ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
-
-  - repo: https://github.com/RobertCraigie/pyright-python
-    rev: v1.1.379
-    hooks:
+        name: ruff-format
+        entry: uv run --extra dev ruff format
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: pyright
+        name: pyright
+        entry: uv run --extra dev pyright
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.41.0
