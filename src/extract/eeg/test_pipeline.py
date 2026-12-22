@@ -12,12 +12,12 @@ import numpy as np
 import mne
 
 # Add parent directory to path for imports
-sys.path.append(str(Path(__file__).parent.parent))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from extract import __version__
-from extract.loading import validate_bids_structure
-from extract.events import get_block_events, parse_sxxx_code
-from extract.utils import create_config_file
+from extract.eeg.loading import validate_bids_structure
+from extract.eeg.events import get_block_events, parse_sxxx_code
+from extract.eeg.utils import create_config_file
 
 
 def test_basic_functionality():
@@ -70,12 +70,12 @@ def test_imports():
     print("Testing imports...")
     
     try:
-        from extract.loading import load_eeg_data, setup_bids_paths
-        from extract.events import code_events, create_event_metadata
-        from extract.preprocessing import preprocess_pipeline
-        from extract.artifacts import detect_bad_channels, ica_pipeline
-        from extract.epoching import final_processing
-        from extract.utils import save_checkpoint, load_checkpoint
+        from extract.eeg.loading import load_eeg_data, setup_bids_paths
+        from extract.eeg.events import code_events, create_event_metadata
+        from extract.eeg.preprocessing import preprocess_pipeline
+        from extract.eeg.artifacts import detect_bad_channels, ica_pipeline
+        from extract.eeg.epoching import final_processing
+        from extract.eeg.utils import save_checkpoint, load_checkpoint
         print("  All modules imported successfully")
     except ImportError as e:
         print(f"  Import error: {e}")

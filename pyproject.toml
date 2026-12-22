@@ -75,7 +75,7 @@ Homepage = "https://julius-kricheldorff.com/"
 Repository = "https://github.com/shichik07/Prior_RDM_Analysis"
 
 [project.scripts]
-eeg-pipeline = "src.extract.main_pipeline:main"
+eeg-pipeline = "src.extract.eeg.main_pipeline:main"
 
 [tool.hatch.version]
 path = "src/extract/__init__.py"

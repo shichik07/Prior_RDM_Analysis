@@ -5,17 +5,17 @@ from pathlib import Path
 import mne
 
 # Ensure parent directory is on the path so we can import extract package
-sys.path.append(str(Path(__file__).parent.parent))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from extract.events import code_events
-from extract.preprocessing import preprocess_pipeline
-from extract.artifacts import detect_bad_channels, asr_replacement, ica_pipeline, apply_line_noise_removal
-from extract.epoching import final_processing
+from extract.eeg.events import code_events
+from extract.eeg.preprocessing import preprocess_pipeline
+from extract.eeg.artifacts import detect_bad_channels, apply_asr, ica_pipeline, apply_line_noise_removal
+from extract.eeg.epoching import final_processing
 
 
 def main():
     # Paths
-    project_root = Path(__file__).resolve().parents[2]
+    project_root = Path(__file__).resolve().parents[3]
     data_dir = project_root / "data" / "eeg" / "ANA60"
     vhdr_path = data_dir / "RDM_HC_participant_ANA60.vhdr"
 
@@ -53,7 +53,7 @@ def main():
     # 4) Channel quality control
     print("Step 4: Channel quality control...")
     raw, rejected_info = detect_bad_channels(raw)
-    print(f"  Bad channels detected: {rejected_info['all_bad_channels']}")
+    print(f"  Bad channels detected: {rejected_info['all']}")
 
     # 5) Line noise removal
     print("Step 5: Line noise removal...")
@@ -62,7 +62,7 @@ def main():
 
     # 6) ASR-like artifact rejection
     print("Step 6: Artifact rejection...")
-    raw = asr_replacement(raw)
+    raw = apply_asr(raw)
     print("  ASR-like rejection applied")
 
     # 7) ICA decomposition

@@ -13,15 +13,15 @@ from typing import Any, Dict, List, Optional
 import mne
 import pandas as pd
 
-sys.path.append(str(Path(__file__).parent.parent))
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from extract import __version__
-from extract.artifacts import apply_asr, apply_line_noise_removal, detect_bad_channels, ica_pipeline
-from extract.epoching import final_processing
-from extract.events import code_events
-from extract.loading import get_subject_list, load_eeg_data, validate_bids_structure
-from extract.preprocessing import preprocess_pipeline
-from extract.utils import create_config_file, create_output_structure, log_processing_stage
+from extract.eeg.artifacts import apply_asr, apply_line_noise_removal, detect_bad_channels, ica_pipeline
+from extract.eeg.epoching import final_processing
+from extract.eeg.events import code_events
+from extract.eeg.loading import get_subject_list, load_eeg_data, validate_bids_structure
+from extract.eeg.preprocessing import preprocess_pipeline
+from extract.eeg.utils import create_config_file, create_output_structure, log_processing_stage
 
 
 def validate_inputs(bids_root: str, output_dir: str, subject_id: Optional[str] = None) -> None:
@@ -245,7 +245,7 @@ Examples:
 
     config = create_default_config()
     if args.config and os.path.exists(args.config):
-        from extract.utils import load_config_file
+        from extract.eeg.utils import load_config_file
 
         config = load_config_file(args.config)
 
