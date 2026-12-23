@@ -57,7 +57,7 @@ import tempfile
 import warnings
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import matplotlib
 
@@ -80,8 +80,8 @@ EEG_DIR = Path("/mnt/e/priorRDM/Study/EEGData")  # raw data on external drive (W
 OUTPUT_DIR = BASE_DIR / "data" / "processed" / "eeg"
 
 SFREQ_TARGET: int = 250
-HP_FREQ: float = 0.1       # Hz — final preprocessing pass (ERP-appropriate)
-HP_FREQ_ICA: float = 1.0   # Hz — ICA identification pass (removes slow drifts)
+HP_FREQ: float = 0.1  # Hz — final preprocessing pass (ERP-appropriate)
+HP_FREQ_ICA: float = 1.0  # Hz — ICA identification pass (removes slow drifts)
 NOTCH_FREQS: list[int] = [50, 100, 150]
 N_ICA: int = 20
 ICA_SEED: int = 97
@@ -89,12 +89,7 @@ TMIN, TMAX = -0.200, 1.000
 BASELINE = (-0.200, 0.0)
 REJECT_CRIT: dict[str, float] = {"eeg": 100e-6, "eog": 200e-6}
 
-ONSET_CODES: list[int] = (
-    list(range(31, 35))
-    + list(range(41, 45))
-    + list(range(51, 55))
-    + list(range(61, 65))
-)
+ONSET_CODES: list[int] = list(range(31, 35)) + list(range(41, 45)) + list(range(51, 55)) + list(range(61, 65))
 
 BLOCK_START_CODES: list[int] = list(range(1, 9))
 BLOCK_END_CODES: list[int] = list(range(11, 19))
@@ -103,12 +98,7 @@ COND_MAP: dict[int, str] = {3: "Mono", 4: "Di_null", 5: "Di_part", 6: "Di_full"}
 COH_MAP: dict[int, float] = {1: 0.0, 2: round(2 / 30, 4), 3: round(4 / 30, 4), 4: round(10 / 30, 4)}
 COH_LABEL: dict[int, str] = {1: "0%", 2: "6.7%", 3: "13.3%", 4: "33.3%"}
 
-RESP_CODES: list[int] = (
-    list(range(131, 139))
-    + list(range(141, 149))
-    + list(range(151, 159))
-    + list(range(161, 169))
-)
+RESP_CODES: list[int] = list(range(131, 139)) + list(range(141, 149)) + list(range(151, 159)) + list(range(161, 169))
 RESP_TMIN, RESP_TMAX = -1.000, 0.500
 RESP_BASELINE = (-1.000, -0.800)
 
@@ -161,7 +151,7 @@ def load_brainvision(subject_id: str) -> mne.io.Raw:
         raw = mne.io.RawArray(_raw.get_data(), _raw.info, verbose=False)
         raw.set_annotations(_raw.annotations)
 
-    print(f"  Loaded: {len(raw.ch_names)} ch, {raw.info['sfreq']:.0f} Hz, {raw.times[-1]/60:.1f} min")
+    print(f"  Loaded: {len(raw.ch_names)} ch, {raw.info['sfreq']:.0f} Hz, {raw.times[-1] / 60:.1f} min")
     return raw
 
 
@@ -174,7 +164,7 @@ def configure_channels(raw: mne.io.Raw) -> mne.io.Raw:
     """Set EOG channel types and add FCz as a flat reference channel."""
     eog_chs: list[str] = [c for c in ("HEOG", "VEOG") if c in raw.ch_names]
     if eog_chs:
-        raw.set_channel_types({c: "eog" for c in eog_chs})
+        raw.set_channel_types(dict.fromkeys(eog_chs, "eog"))
         print(f"  EOG channels: {eog_chs}")
 
     if "FCz" not in raw.ch_names:
@@ -516,9 +506,7 @@ def load_ica_review(subject_id: str) -> dict[str, Any]:
     """
     review_path: Path = OUTPUT_DIR / subject_id / f"{subject_id}_ica_review.json"
     if not review_path.exists():
-        raise FileNotFoundError(
-            f"Review file not found: {review_path}\nRun --stage ica first."
-        )
+        raise FileNotFoundError(f"Review file not found: {review_path}\nRun --stage ica first.")
 
     review: dict[str, Any] = json.loads(review_path.read_text())
 
@@ -529,7 +517,7 @@ def load_ica_review(subject_id: str) -> dict[str, Any]:
             f"  1. Inspect component topomaps: {out / (subject_id + '_ica_components.png')}\n"
             f"  2. Load ICA in MNE: mne.preprocessing.read_ica('{out / review['ica_file']}')\n"
             f"  3. Edit confirmed_exclude in: {review_path}\n"
-            f"  4. Set \"reviewed\": true and re-run --stage final."
+            f'  4. Set "reviewed": true and re-run --stage final.'
         )
 
     return review
@@ -681,7 +669,7 @@ def extract_response_epochs(
     raw: mne.io.Raw,
     events: np.ndarray,
     event_id: dict[str, int],
-) -> Optional[mne.Epochs]:
+) -> mne.Epochs | None:
     """Extract response-locked epochs (RESP_TMIN to RESP_TMAX).
 
     Args:
@@ -766,7 +754,7 @@ def _find_cpp_peak(
 def generate_cpp_qc(
     subject_id: str,
     epochs_stim: mne.Epochs,
-    epochs_resp: Optional[mne.Epochs],
+    epochs_resp: mne.Epochs | None,
     output_dir: Path,
 ) -> Path:
     """Generate a 2×2 CPP ERP quality-control figure and save to PNG.
@@ -798,8 +786,13 @@ def generate_cpp_qc(
             for col in range(2):
                 ax = fig.add_subplot(gs[row, col])
                 ax.text(
-                    0.5, 0.5, f"No {label.lower()} epochs",
-                    ha="center", va="center", transform=ax.transAxes, color="gray",
+                    0.5,
+                    0.5,
+                    f"No {label.lower()} epochs",
+                    ha="center",
+                    va="center",
+                    transform=ax.transAxes,
+                    color="gray",
                 )
                 ax.set_title(f"{label} — unavailable")
             continue
@@ -820,7 +813,7 @@ def generate_cpp_qc(
             ax_erp.plot(times, evoked.data[p] * 1e6, color="#AAAAAA", lw=0.7, alpha=0.6)
         mean_cpp = gaussian_filter1d(evoked.data[picks].mean(axis=0) * 1e6, sigma=2)
         ax_erp.plot(times, mean_cpp, color="#1B4F72", lw=2.0, label="CPP mean")
-        ax_erp.axvline(peak_t, color="#C0392B", lw=1.2, ls="--", label=f"Peak {peak_t*1000:.0f} ms")
+        ax_erp.axvline(peak_t, color="#C0392B", lw=1.2, ls="--", label=f"Peak {peak_t * 1000:.0f} ms")
         ax_erp.axvspan(peak_t - half_w, peak_t + half_w, color="#C0392B", alpha=0.15, label="Topo window")
         ax_erp.axhline(0, color="k", lw=0.5)
         ax_erp.axvline(0, color="k", lw=0.5, ls=":")
@@ -846,11 +839,17 @@ def generate_cpp_qc(
                 extrapolate="local",
                 border="mean",
             )
-            ax_topo.set_title(f"Topomap at {peak_t*1000:.0f} ms (±{half_w*1000:.0f} ms)", fontsize=10)
+            ax_topo.set_title(f"Topomap at {peak_t * 1000:.0f} ms (±{half_w * 1000:.0f} ms)", fontsize=10)
         except Exception as exc:
             ax_topo.text(
-                0.5, 0.5, f"Topomap error:\n{exc}",
-                ha="center", va="center", transform=ax_topo.transAxes, fontsize=7, color="red",
+                0.5,
+                0.5,
+                f"Topomap error:\n{exc}",
+                ha="center",
+                va="center",
+                transform=ax_topo.transAxes,
+                fontsize=7,
+                color="red",
             )
 
     fig.suptitle(f"Subject {subject_id} — CPP ERP Quality Control", fontsize=12)
@@ -871,7 +870,7 @@ def save_checkpoints(
     raw: mne.io.Raw,
     ica: mne.preprocessing.ICA,
     epochs_stim: mne.Epochs,
-    epochs_resp: Optional[mne.Epochs],
+    epochs_resp: mne.Epochs | None,
     t_start: datetime,
 ) -> Path:
     """Save all Pass-2 outputs: cleaned raw, ICA, epochs, metadata, QC figure, log.
@@ -928,9 +927,9 @@ def save_checkpoints(
         f"ICA excluded:           {ica.exclude}",
         "",
         f"Stimulus epochs total:  {nst}",
-        f"Stimulus epochs kept:   {ns}  ({100*ns/nst:.1f} %)" if nst else "Stimulus epochs kept:   0",
+        f"Stimulus epochs kept:   {ns}  ({100 * ns / nst:.1f} %)" if nst else "Stimulus epochs kept:   0",
         f"Response epochs total:  {nrt}",
-        f"Response epochs kept:   {nr}  ({100*nr/nrt:.1f} %)" if nrt else "Response epochs kept:   0",
+        f"Response epochs kept:   {nr}  ({100 * nr / nrt:.1f} %)" if nrt else "Response epochs kept:   0",
         "",
         "Files saved:",
         f"  {raw_file.name}",
@@ -985,11 +984,11 @@ def run_ica_stage(subject_id: str) -> None:
 
     elapsed: float = (datetime.now() - t0).total_seconds()
     print(f"\n✅  Pass 1 complete — {elapsed:.0f} s")
-    print(f"\nNext steps:")
+    print("\nNext steps:")
     print(f"  1. Inspect: {OUTPUT_DIR / subject_id / (subject_id + '_ica_components.png')}")
-    print(f"  2. Load ICA in MNE for detailed review if needed.")
+    print("  2. Load ICA in MNE for detailed review if needed.")
     print(f"  3. Edit confirmed_exclude in: {review_path}")
-    print(f"  4. Set \"reviewed\": true")
+    print('  4. Set "reviewed": true')
     print(f"  5. Run: python run_pipeline.py --subject {subject_id} --stage final")
 
 
@@ -1036,7 +1035,7 @@ def run_final_stage(subject_id: str) -> None:
     epochs_stim: mne.Epochs = extract_epochs(raw, events, event_id)
 
     print("\n[5/15] Extracting response-locked epochs…")
-    epochs_resp: Optional[mne.Epochs] = extract_response_epochs(raw, events, event_id)
+    epochs_resp: mne.Epochs | None = extract_response_epochs(raw, events, event_id)
 
     print(f"\n{hr}")
     print("[6/15] Saving checkpoints and generating CPP QC figure…")
@@ -1071,7 +1070,7 @@ Examples:
         "--stage",
         choices=["ica", "final"],
         required=True,
-        help="\"ica\": fit ICA for human review; \"final\": apply reviewed ICA and epoch",
+        help='"ica": fit ICA for human review; "final": apply reviewed ICA and epoch',
     )
     args = parser.parse_args()
 

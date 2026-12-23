@@ -8,7 +8,7 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import mne
 import pandas as pd
@@ -21,10 +21,10 @@ from extract.eeg.epoching import final_processing
 from extract.eeg.events import code_events
 from extract.eeg.loading import get_subject_list, load_eeg_data, validate_bids_structure
 from extract.eeg.preprocessing import preprocess_pipeline
-from extract.eeg.utils import create_config_file, create_output_structure, log_processing_stage
+from extract.eeg.utils import create_config_file, log_processing_stage
 
 
-def validate_inputs(bids_root: str, output_dir: str, subject_id: Optional[str] = None) -> None:
+def validate_inputs(bids_root: str, output_dir: str, subject_id: str | None = None) -> None:
     """Validate input parameters and directory structure.
 
     Args:
@@ -50,7 +50,7 @@ def run_single_subject(
     subject_id: str,
     bids_root: str,
     output_dir: str,
-    config: Optional[Dict[str, Any]] = None,
+    config: dict[str, Any] | None = None,
 ) -> bool:
     """Run the complete preprocessing pipeline for a single subject.
 
@@ -63,9 +63,9 @@ def run_single_subject(
     Returns:
         True if processing completed successfully, False otherwise.
     """
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Processing subject: {subject_id}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     try:
         # Step 1: Load raw data
@@ -87,7 +87,7 @@ def run_single_subject(
 
         # Step 4: Channel quality control
         print("Step 4: Channel quality control...")
-        rejected_info: Dict[str, List[str]]
+        rejected_info: dict[str, list[str]]
         raw, rejected_info = detect_bad_channels(raw)
         print(f"  Bad channels detected: {rejected_info['all']}")
 
@@ -137,9 +137,9 @@ def run_single_subject(
 def run_batch_processing(
     bids_root: str,
     output_dir: str,
-    subject_list: Optional[List[str]] = None,
-    config: Optional[Dict[str, Any]] = None,
-) -> Dict[str, bool]:
+    subject_list: list[str] | None = None,
+    config: dict[str, Any] | None = None,
+) -> dict[str, bool]:
     """Run the preprocessing pipeline for multiple subjects.
 
     Args:
@@ -156,7 +156,7 @@ def run_batch_processing(
 
     print(f"Starting batch processing for {len(subject_list)} subjects")
 
-    results: Dict[str, bool] = {}
+    results: dict[str, bool] = {}
     successful: int = 0
 
     for i, subject_id in enumerate(subject_list, 1):
@@ -166,22 +166,22 @@ def run_batch_processing(
         if success:
             successful += 1
 
-    print(f"\n{'='*60}")
-    print(f"Batch processing completed!")
+    print(f"\n{'=' * 60}")
+    print("Batch processing completed!")
     print(f"Successful: {successful}/{len(subject_list)}")
     print(f"Failed: {len(subject_list) - successful}/{len(subject_list)}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     return results
 
 
-def create_default_config() -> Dict[str, Any]:
+def create_default_config() -> dict[str, Any]:
     """Create a default preprocessing configuration.
 
     Returns:
         Dict of default configuration parameters.
     """
-    config: Dict[str, Any] = {
+    config: dict[str, Any] = {
         "preprocessing": {
             "resample_freq": 250,
             "highpass_freq": 0.1,
@@ -215,7 +215,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="EEG Preprocessing Pipeline for Adaptive Control Experiment",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=f"""
+        epilog="""
 Examples:
   python main_pipeline.py --bids-root /path/to/bids --output /path/to/output --subject sub-01
   python main_pipeline.py --bids-root /path/to/bids --output /path/to/output
@@ -253,7 +253,7 @@ Examples:
         validate_inputs(args.bids_root, args.output, args.subject)
 
         if args.subject:
-            subject_list: List[str] = [args.subject]
+            subject_list: list[str] = [args.subject]
         elif args.subjects:
             subject_list = args.subjects
         else:

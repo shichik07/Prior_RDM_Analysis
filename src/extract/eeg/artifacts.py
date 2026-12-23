@@ -2,12 +2,10 @@
 
 import mne
 import numpy as np
-from typing import Dict, List, Tuple
-
 from mne.preprocessing import ICA
 
 
-def detect_bad_channels(raw: mne.io.Raw) -> Tuple[mne.io.Raw, Dict[str, List[str]]]:
+def detect_bad_channels(raw: mne.io.Raw) -> tuple[mne.io.Raw, dict[str, list[str]]]:
     """Detect and mark bad EEG channels using flatline, correlation, and line-noise criteria.
 
     Args:
@@ -21,7 +19,7 @@ def detect_bad_channels(raw: mne.io.Raw) -> Tuple[mne.io.Raw, Dict[str, List[str
         raw.info["bads"] = []
 
     # Flatline: channels with near-zero variance
-    flatline_channels: List[str] = []
+    flatline_channels: list[str] = []
     flatline_threshold: float = 1e-6
 
     for ch in raw.ch_names:
@@ -31,11 +29,11 @@ def detect_bad_channels(raw: mne.io.Raw) -> Tuple[mne.io.Raw, Dict[str, List[str
                 flatline_channels.append(ch)
 
     # Correlation: channels whose signal is dominated by a single neighbour
-    correlation_channels: List[str] = []
+    correlation_channels: list[str] = []
     correlation_threshold: float = 0.8
 
     eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, stim=False)
-    eeg_channels: List[str] = [raw.ch_names[i] for i in eeg_picks]
+    eeg_channels: list[str] = [raw.ch_names[i] for i in eeg_picks]
 
     if len(eeg_channels) > 1:
         eeg_data = raw.get_data(picks=eeg_picks)
@@ -48,28 +46,26 @@ def detect_bad_channels(raw: mne.io.Raw) -> Tuple[mne.io.Raw, Dict[str, List[str
                         correlation_channels.append(candidate)
 
     # Line noise: channels with anomalously high 50 Hz power
-    line_noise_channels: List[str] = []
+    line_noise_channels: list[str] = []
     line_noise_threshold: float = 5.0
 
     eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, stim=False)
     if len(eeg_picks) > 0:
-        psd, freqs = mne.time_frequency.psd_welch(
-            raw, fmin=45, fmax=55, tmax=60, picks=eeg_picks, verbose=False
-        )
+        psd, freqs = mne.time_frequency.psd_welch(raw, fmin=45, fmax=55, tmax=60, picks=eeg_picks, verbose=False)
         freq_50_idx: int = int(np.argmin(np.abs(freqs - 50)))
         power_50hz = psd[:, freq_50_idx]
         z_scores = (power_50hz - np.mean(power_50hz)) / np.std(power_50hz)
         for i, ch_idx in enumerate(eeg_picks):
             if z_scores[i] > line_noise_threshold:
                 ch_name: str = raw.ch_names[ch_idx]
-                already_bad: List[str] = raw.info["bads"] + flatline_channels + correlation_channels
+                already_bad: list[str] = raw.info["bads"] + flatline_channels + correlation_channels
                 if ch_name not in already_bad:
                     line_noise_channels.append(ch_name)
 
-    all_bad: List[str] = list(set(flatline_channels + correlation_channels + line_noise_channels))
+    all_bad: list[str] = list(set(flatline_channels + correlation_channels + line_noise_channels))
     raw.info["bads"].extend(all_bad)
 
-    rejected_info: Dict[str, List[str]] = {
+    rejected_info: dict[str, list[str]] = {
         "flatline": flatline_channels,
         "correlation": correlation_channels,
         "line_noise": line_noise_channels,
@@ -148,7 +144,7 @@ def ica_pipeline(raw: mne.io.Raw, n_components: int = 20) -> ICA:
     return ica
 
 
-def apply_ica_rejection(raw: mne.io.Raw, ica: ICA, bad_components: List[int]) -> mne.io.Raw:
+def apply_ica_rejection(raw: mne.io.Raw, ica: ICA, bad_components: list[int]) -> mne.io.Raw:
     """Remove flagged ICA components from continuous data.
 
     Args:

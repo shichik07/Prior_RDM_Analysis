@@ -7,10 +7,10 @@ import mne
 # Ensure parent directory is on the path so we can import extract package
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
+from extract.eeg.artifacts import apply_asr, apply_line_noise_removal, detect_bad_channels, ica_pipeline
+from extract.eeg.epoching import final_processing
 from extract.eeg.events import code_events
 from extract.eeg.preprocessing import preprocess_pipeline
-from extract.eeg.artifacts import detect_bad_channels, apply_asr, ica_pipeline, apply_line_noise_removal
-from extract.eeg.epoching import final_processing
 
 
 def main():

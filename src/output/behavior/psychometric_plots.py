@@ -10,34 +10,46 @@ Replicates the Perugini et al. (2016) style:
 Tech: plotnine
 """
 
-import polars as pl
-import pandas as pd
-import numpy as np
 import os
-from plotnine import (
-    ggplot, aes,
-    geom_line, geom_point, geom_ribbon, geom_hline, geom_vline,
-    facet_wrap, scale_color_manual, scale_fill_manual,
-    scale_x_continuous, scale_y_continuous,
-    labs, theme_bw, theme, element_text, element_line, element_blank,
-    coord_cartesian,
-)
 import warnings
+
+import pandas as pd
+import polars as pl
+from plotnine import (
+    aes,
+    coord_cartesian,
+    element_text,
+    facet_wrap,
+    geom_hline,
+    geom_line,
+    geom_point,
+    geom_ribbon,
+    geom_vline,
+    ggplot,
+    labs,
+    scale_color_manual,
+    scale_fill_manual,
+    scale_x_continuous,
+    scale_y_continuous,
+    theme,
+    theme_bw,
+)
+
 warnings.filterwarnings("ignore")
 
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-DATA_PATH  = "/sessions/amazing-affectionate-fermat/mnt/Prior_RDM_Analysis/data/behavior/processed/trials_primary.csv"
+DATA_PATH = "/sessions/amazing-affectionate-fermat/mnt/Prior_RDM_Analysis/data/behavior/processed/trials_primary.csv"
 OUTPUT_DIR = "/sessions/amazing-affectionate-fermat/mnt/Prior_RDM_Analysis/data/behavior/processed/figures"
 
 # ---------------------------------------------------------------------------
 # Style
 # ---------------------------------------------------------------------------
 GROUP_COLORS = {"HC": "#2166AC", "PD": "#D6604D"}
-GROUP_FILL   = {"HC": "#6BAED6", "PD": "#FC8D59"}   # lighter fill for ribbon
+GROUP_FILL = {"HC": "#6BAED6", "PD": "#FC8D59"}  # lighter fill for ribbon
 
-CONDITION_ORDER  = ["Di_null", "Di_part", "Di_full"]
+CONDITION_ORDER = ["Di_null", "Di_part", "Di_full"]
 CONDITION_LABELS = {
     "Di_null": "Dichromatic\nnon-informative",
     "Di_part": "Dichromatic\npartially informative",
@@ -45,7 +57,7 @@ CONDITION_LABELS = {
 }
 
 # X-axis tick positions and labels
-COH_TICKS  = [-0.3333, -0.1333, -0.0667, 0.0, 0.0667, 0.1333, 0.3333]
+COH_TICKS = [-0.3333, -0.1333, -0.0667, 0.0, 0.0667, 0.1333, 0.3333]
 COH_LABELS = ["-33 %", "-13 %", "-6.7 %", "0 %", "6.7 %", "13 %", "33 %"]
 
 
@@ -54,22 +66,22 @@ COH_LABELS = ["-33 %", "-13 %", "-6.7 %", "0 %", "6.7 %", "13 %", "33 %"]
 # ---------------------------------------------------------------------------
 def load_and_prep(path: str) -> pl.DataFrame:
     df = pl.read_csv(path, infer_schema_length=0, ignore_errors=True)
-    df = df.with_columns([
-        pl.col("RT").cast(pl.Float64, strict=False),
-        pl.col("Correct").cast(pl.Int64, strict=False),
-        pl.col("Coherence_total").cast(pl.Float64, strict=False),
-    ])
+    df = df.with_columns(
+        [
+            pl.col("RT").cast(pl.Float64, strict=False),
+            pl.col("Correct").cast(pl.Int64, strict=False),
+            pl.col("Coherence_total").cast(pl.Float64, strict=False),
+        ]
+    )
     # Signed coherence: right = positive, left = negative
     df = df.with_columns(
         pl.when(pl.col("Direction") == "right")
-            .then(pl.col("Coherence_total"))
-            .otherwise(-pl.col("Coherence_total"))
-            .alias("coh_signed")
+        .then(pl.col("Coherence_total"))
+        .otherwise(-pl.col("Coherence_total"))
+        .alias("coh_signed")
     )
     # Binary: did participant respond right?
-    df = df.with_columns(
-        (pl.col("Response") == "right").cast(pl.Int64).alias("responded_right")
-    )
+    df = df.with_columns((pl.col("Response") == "right").cast(pl.Int64).alias("responded_right"))
     # Round signed coherence to avoid float noise
     df = df.with_columns(pl.col("coh_signed").round(4).alias("coh_signed"))
     return df
@@ -78,13 +90,14 @@ def load_and_prep(path: str) -> pl.DataFrame:
 def subject_level_agg(df: pl.DataFrame) -> pl.DataFrame:
     """Aggregate to (subject × group × condition × coh_signed)."""
     return (
-        df
-        .group_by(["Part_Nr", "Group", "Condition", "coh_signed"])
-        .agg([
-            pl.col("responded_right").mean().alias("p_right"),
-            pl.col("RT").median().alias("median_rt"),
-            pl.len().alias("n_trials"),
-        ])
+        df.group_by(["Part_Nr", "Group", "Condition", "coh_signed"])
+        .agg(
+            [
+                pl.col("responded_right").mean().alias("p_right"),
+                pl.col("RT").median().alias("median_rt"),
+                pl.len().alias("n_trials"),
+            ]
+        )
         .sort(["Part_Nr", "Condition", "coh_signed"])
     )
 
@@ -92,19 +105,22 @@ def subject_level_agg(df: pl.DataFrame) -> pl.DataFrame:
 def group_level_agg(subj: pl.DataFrame) -> pd.DataFrame:
     """Aggregate subject means to group mean ± SEM."""
     grp = (
-        subj
-        .group_by(["Group", "Condition", "coh_signed"])
-        .agg([
-            pl.col("p_right").mean().alias("mean_p_right"),
-            pl.col("p_right").std().alias("sd_p_right"),
-            pl.col("median_rt").mean().alias("mean_rt"),
-            pl.col("median_rt").std().alias("sd_rt"),
-            pl.len().alias("n_subjects"),
-        ])
-        .with_columns([
-            (pl.col("sd_p_right") / pl.col("n_subjects").sqrt()).alias("se_p_right"),
-            (pl.col("sd_rt")      / pl.col("n_subjects").sqrt()).alias("se_rt"),
-        ])
+        subj.group_by(["Group", "Condition", "coh_signed"])
+        .agg(
+            [
+                pl.col("p_right").mean().alias("mean_p_right"),
+                pl.col("p_right").std().alias("sd_p_right"),
+                pl.col("median_rt").mean().alias("mean_rt"),
+                pl.col("median_rt").std().alias("sd_rt"),
+                pl.len().alias("n_subjects"),
+            ]
+        )
+        .with_columns(
+            [
+                (pl.col("sd_p_right") / pl.col("n_subjects").sqrt()).alias("se_p_right"),
+                (pl.col("sd_rt") / pl.col("n_subjects").sqrt()).alias("se_rt"),
+            ]
+        )
         .sort(["Group", "Condition", "coh_signed"])
     )
     pdf = grp.to_pandas()
@@ -114,8 +130,7 @@ def group_level_agg(subj: pl.DataFrame) -> pd.DataFrame:
     ordered = [c for c in CONDITION_ORDER if c in present]
     pdf["condition_label"] = pdf["Condition"].map(CONDITION_LABELS)
     cond_label_order = [CONDITION_LABELS[c] for c in ordered]
-    pdf["condition_label"] = pd.Categorical(pdf["condition_label"],
-                                             categories=cond_label_order, ordered=True)
+    pdf["condition_label"] = pd.Categorical(pdf["condition_label"], categories=cond_label_order, ordered=True)
     pdf["Group"] = pd.Categorical(pdf["Group"], categories=["HC", "PD"], ordered=True)
     return pdf
 
@@ -126,14 +141,13 @@ def group_level_agg(subj: pl.DataFrame) -> pd.DataFrame:
 def plot_psychometric(grp: pd.DataFrame, output_dir: str) -> str:
     """P(respond right) vs signed coherence — one panel per condition."""
     p = (
-        ggplot(grp, aes(x="coh_signed", y="mean_p_right",
-                        color="Group", fill="Group", group="Group"))
+        ggplot(grp, aes(x="coh_signed", y="mean_p_right", color="Group", fill="Group", group="Group"))
         + geom_hline(yintercept=0.5, linetype="dashed", color="#AAAAAA", size=0.6)
         + geom_vline(xintercept=0.0, linetype="dashed", color="#AAAAAA", size=0.6)
         + geom_ribbon(
-            aes(ymin="mean_p_right - se_p_right",
-                ymax="mean_p_right + se_p_right"),
-            alpha=0.20, color="none",
+            aes(ymin="mean_p_right - se_p_right", ymax="mean_p_right + se_p_right"),
+            alpha=0.20,
+            color="none",
         )
         + geom_line(size=1.0)
         + geom_point(size=2.5)
@@ -153,7 +167,8 @@ def plot_psychometric(grp: pd.DataFrame, output_dir: str) -> str:
         + coord_cartesian(ylim=(0, 1))
         + labs(
             title="Psychometric functions: P(right response) by condition and group",
-            color="Group", fill="Group",
+            color="Group",
+            fill="Group",
         )
         + theme_bw()
         + theme(
@@ -175,12 +190,12 @@ def plot_psychometric(grp: pd.DataFrame, output_dir: str) -> str:
 def plot_rt_curve(grp: pd.DataFrame, output_dir: str) -> str:
     """Median RT vs signed coherence — one panel per condition."""
     p = (
-        ggplot(grp, aes(x="coh_signed", y="mean_rt",
-                        color="Group", fill="Group", group="Group"))
+        ggplot(grp, aes(x="coh_signed", y="mean_rt", color="Group", fill="Group", group="Group"))
         + geom_vline(xintercept=0.0, linetype="dashed", color="#AAAAAA", size=0.6)
         + geom_ribbon(
             aes(ymin="mean_rt - se_rt", ymax="mean_rt + se_rt"),
-            alpha=0.20, color="none",
+            alpha=0.20,
+            color="none",
         )
         + geom_line(size=1.0)
         + geom_point(size=2.5)
@@ -195,7 +210,8 @@ def plot_rt_curve(grp: pd.DataFrame, output_dir: str) -> str:
         + scale_y_continuous(name="Median RT (s)")
         + labs(
             title="RT curves: median reaction time by condition and group",
-            color="Group", fill="Group",
+            color="Group",
+            fill="Group",
         )
         + theme_bw()
         + theme(
@@ -220,9 +236,9 @@ def plot_rt_curve(grp: pd.DataFrame, output_dir: str) -> str:
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    df   = load_and_prep(DATA_PATH)
+    df = load_and_prep(DATA_PATH)
     subj = subject_level_agg(df)
-    grp  = group_level_agg(subj)
+    grp = group_level_agg(subj)
 
     print(f"Loaded {df.shape[0]} trials — {df['Part_Nr'].n_unique()} subjects")
     print(f"Conditions: {df['Condition'].unique().to_list()}")

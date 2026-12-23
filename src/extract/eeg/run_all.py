@@ -27,9 +27,9 @@ from datetime import datetime
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Paths — keep in sync with run_pipeline.py 
+# Paths — keep in sync with run_pipeline.py
 # ---------------------------------------------------------------------------
-EEG_DIR    = Path("/mnt/e/priorRDM/Study/EEGData")  # WSL path to external drive
+EEG_DIR = Path("/mnt/e/priorRDM/Study/EEGData")  # WSL path to external drive
 OUTPUT_DIR = Path(__file__).resolve().parents[3] / "data" / "processed" / "eeg"
 
 
@@ -39,10 +39,7 @@ def discover_subjects() -> list[str]:
         print(f"[ERROR] EEG data directory not found: {EEG_DIR}")
         print("        Is the external drive (E:) connected?")
         sys.exit(1)
-    subjects = sorted(
-        d.name for d in EEG_DIR.iterdir()
-        if d.is_dir() and not d.name.startswith(".")
-    )
+    subjects = sorted(d.name for d in EEG_DIR.iterdir() if d.is_dir() and not d.name.startswith("."))
     if not subjects:
         print(f"[ERROR] No subject folders found in {EEG_DIR}")
         sys.exit(1)
@@ -59,13 +56,13 @@ def run(subjects: list[str], skip_done: bool, dry_run: bool) -> None:
     # Import here so a missing dependency only breaks at runtime, not at import
     from run_pipeline import run_pipeline  # noqa: E402  (same package)
 
-    total   = len(subjects)
-    done    = 0
+    total = len(subjects)
+    done = 0
     skipped = 0
-    failed  = []
+    failed = []
 
     print("=" * 60)
-    print(f"  Prior RDM — EEG batch preprocessing")
+    print("  Prior RDM — EEG batch preprocessing")
     print(f"  Subjects : {total}")
     print(f"  EEG dir  : {EEG_DIR}")
     print(f"  Out dir  : {OUTPUT_DIR}")
@@ -99,7 +96,7 @@ def run(subjects: list[str], skip_done: bool, dry_run: bool) -> None:
     if dry_run:
         print(f"  Dry-run complete — {total} subject(s) would be processed.")
     else:
-        print(f"  Batch complete")
+        print("  Batch complete")
         print(f"    Processed : {done}")
         print(f"    Skipped   : {skipped}  (already done)")
         print(f"    Failed    : {len(failed)}")
@@ -117,15 +114,19 @@ def main() -> None:
         epilog=__doc__,
     )
     parser.add_argument(
-        "--subject", nargs="*", metavar="ID",
+        "--subject",
+        nargs="*",
+        metavar="ID",
         help="One or more subject IDs. Omit to process all subjects in EEG_DIR.",
     )
     parser.add_argument(
-        "--skip-done", action="store_true",
+        "--skip-done",
+        action="store_true",
         help="Skip subjects whose output epochs file already exists.",
     )
     parser.add_argument(
-        "--dry-run", action="store_true",
+        "--dry-run",
+        action="store_true",
         help="List subjects that would be processed without running anything.",
     )
     args = parser.parse_args()
