@@ -185,7 +185,7 @@ def main():
         st.header("Individual Subject Exploration")
         subject = st.selectbox("Select Subject", options=sorted(pdf["Part_Nr"].unique()))
 
-        sub_pdf = pdf[pdf["Part_Nr"] == subject]
+        sub_pdf = pdf.loc[pdf["Part_Nr"] == subject]
 
         col1, col2 = st.columns(2)
         with col1:
@@ -196,7 +196,7 @@ def main():
 
         with col2:
             st.subheader(f"Accuracy per Condition for {subject}")
-            acc_sub = sub_pdf.groupby("Condition")["accuracy"].mean().reset_index()
+            acc_sub = sub_pdf.groupby("Condition", as_index=False)["accuracy"].mean()
             fig, ax = plt.subplots()
             sns.barplot(data=acc_sub, x="Condition", y="accuracy", ax=ax, palette="muted")
             ax.set_ylim(0, 1.1)

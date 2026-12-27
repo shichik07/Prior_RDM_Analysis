@@ -17,14 +17,14 @@ from .utils import create_output_structure, log_processing_stage
 
 
 def final_processing(
-    raw: mne.io.Raw, ica: mne.preprocessing.ICA, metadata: pd.DataFrame, subject_id: str, output_dir: str
+    raw: mne.io.BaseRaw, ica: mne.preprocessing.ICA, metadata: pd.DataFrame, subject_id: str, output_dir: str
 ) -> mne.Epochs:
     """
     Complete final processing chain
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     ica : mne.preprocessing.ICA
         Fitted ICA object
@@ -55,20 +55,20 @@ def final_processing(
     return epochs
 
 
-def apply_ica_and_interpolate(raw: mne.io.Raw, ica: mne.preprocessing.ICA) -> mne.io.Raw:
+def apply_ica_and_interpolate(raw: mne.io.BaseRaw, ica: mne.preprocessing.ICA) -> mne.io.BaseRaw:
     """
     Apply ICA and interpolate bad channels
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     ica : mne.preprocessing.ICA
         Fitted ICA object
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data with ICA applied and channels interpolated
     """
     # Apply ICA to remove bad components
@@ -90,13 +90,13 @@ def apply_ica_and_interpolate(raw: mne.io.Raw, ica: mne.preprocessing.ICA) -> mn
     return raw
 
 
-def extract_epochs(raw: mne.io.Raw, metadata: pd.DataFrame, event_dict: dict[str, int]) -> mne.Epochs:
+def extract_epochs(raw: mne.io.BaseRaw, metadata: pd.DataFrame, event_dict: dict[str, int]) -> mne.Epochs:
     """
     Extract epochs around stimulus onset events
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     metadata : pd.DataFrame
         Event metadata
@@ -140,14 +140,14 @@ def extract_epochs(raw: mne.io.Raw, metadata: pd.DataFrame, event_dict: dict[str
 
 
 def save_checkpoints(
-    raw: mne.io.Raw, epochs: mne.Epochs, subject_id: str, output_dir: str, ica: mne.preprocessing.ICA | None = None
+    raw: mne.io.BaseRaw, epochs: mne.Epochs, subject_id: str, output_dir: str, ica: mne.preprocessing.ICA | None = None
 ) -> None:
     """
     Save intermediate results for debugging and quality control
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     epochs : mne.Epochs
         Epoched data
@@ -162,7 +162,7 @@ def save_checkpoints(
     subject_dir = create_output_structure(output_dir, subject_id)
 
     # Log processing stage
-    log_processing_stage(subject_id, "epoching_completed", datetime.now())
+    log_processing_stage(subject_id, "epoching_completed", datetime.now(), output_dir)
 
     # Save preprocessed raw data
     raw_file = os.path.join(subject_dir, f"{subject_id}_preprocessed_raw.fif")
@@ -264,7 +264,7 @@ def reject_bad_epochs(epochs: mne.Epochs, reject_criteria: dict[str, float] | No
         }
 
     # Drop bad epochs
-    epochs.drop_bad(reject=reject_criteria, verbose=False)
+    epochs.drop_bad(reject=reject_criteria, verbose=False)  # pyright: ignore[reportArgumentType]  # MNE stub
 
     print(f"Rejected {len(epochs.drop_log)} bad epochs")
 

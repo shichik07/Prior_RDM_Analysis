@@ -5,19 +5,19 @@ Batch runner for PREP-01 EEG preprocessing pipeline.
 Usage
 -----
 # All subjects found in EEG_DIR (default):
-    python src/extract/eeg/run_all.py
+    python src/extract/eeg/run_all.py --stage ica
 
 # One specific subject:
-    python src/extract/eeg/run_all.py --subject ANA60
+    python src/extract/eeg/run_all.py --stage ica --subject ANA60
 
 # Explicit list:
-    python src/extract/eeg/run_all.py --subject ANA60 ANA61 ANA62
+    python src/extract/eeg/run_all.py --stage ica --subject ANA60 ANA61 ANA62
 
 # Dry-run (list subjects, do nothing):
-    python src/extract/eeg/run_all.py --dry-run
+    python src/extract/eeg/run_all.py --stage ica --dry-run
 
 # Skip already-processed subjects:
-    python src/extract/eeg/run_all.py --skip-done
+    python src/extract/eeg/run_all.py --stage ica --skip-done
 """
 
 import argparse
@@ -46,15 +46,18 @@ def discover_subjects() -> list[str]:
     return subjects
 
 
-def already_processed(subject_id: str) -> bool:
-    """True if the expected output epochs file exists for this subject."""
-    out = OUTPUT_DIR / subject_id / f"{subject_id}_epochs_stimulus.fif"
+def already_processed(subject_id: str, stage: str) -> bool:
+    """True if the expected output file of this stage exists for this subject."""
+    suffix = "ica.fif" if stage == "ica" else "epochs_stimulus.fif"
+    out = OUTPUT_DIR / subject_id / f"{subject_id}_{suffix}"
     return out.exists()
 
 
-def run(subjects: list[str], skip_done: bool, dry_run: bool) -> None:
+def run(subjects: list[str], stage: str, skip_done: bool, dry_run: bool) -> None:
     # Import here so a missing dependency only breaks at runtime, not at import
-    from run_pipeline import run_pipeline  # noqa: E402  (same package)
+    from run_pipeline import run_final_stage, run_ica_stage  # noqa: E402  (same package)
+
+    run_stage = run_ica_stage if stage == "ica" else run_final_stage
 
     total = len(subjects)
     done = 0
@@ -72,7 +75,7 @@ def run(subjects: list[str], skip_done: bool, dry_run: bool) -> None:
     for i, subj in enumerate(subjects, 1):
         tag = f"[{i}/{total}]"
 
-        if skip_done and already_processed(subj):
+        if skip_done and already_processed(subj, stage):
             print(f"\n{tag} {subj}  — already processed, skipping.")
             skipped += 1
             continue
@@ -84,7 +87,7 @@ def run(subjects: list[str], skip_done: bool, dry_run: bool) -> None:
         print(f"\n{tag} Starting {subj}  ({datetime.now():%H:%M:%S})")
         print("-" * 60)
         try:
-            run_pipeline(subj)
+            run_stage(subj)
             done += 1
         except Exception as exc:  # noqa: BLE001
             print(f"\n[FAILED] {subj}: {exc}")
@@ -120,9 +123,15 @@ def main() -> None:
         help="One or more subject IDs. Omit to process all subjects in EEG_DIR.",
     )
     parser.add_argument(
+        "--stage",
+        choices=["ica", "final"],
+        required=True,
+        help='"ica": fit ICA for human review; "final": apply reviewed ICA and epoch',
+    )
+    parser.add_argument(
         "--skip-done",
         action="store_true",
-        help="Skip subjects whose output epochs file already exists.",
+        help="Skip subjects whose output for this stage already exists.",
     )
     parser.add_argument(
         "--dry-run",
@@ -136,7 +145,7 @@ def main() -> None:
     else:
         subjects = discover_subjects()
 
-    run(subjects, skip_done=args.skip_done, dry_run=args.dry_run)
+    run(subjects, args.stage, skip_done=args.skip_done, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

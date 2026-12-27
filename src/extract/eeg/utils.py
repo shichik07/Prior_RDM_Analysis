@@ -78,7 +78,7 @@ def save_checkpoint(data: Any, subject_id: str, stage: str, output_dir: str, for
     filepath = os.path.join(checkpoint_dir, filename)
 
     # Save based on data type and format
-    if isinstance(data, (mne.io.Raw, mne.Epochs)) and format == "fif":
+    if isinstance(data, (mne.io.BaseRaw, mne.Epochs)) and format == "fif":
         data.save(filepath, overwrite=True)
     elif isinstance(data, mne.preprocessing.ICA) and format == "fif":
         data.save(filepath)

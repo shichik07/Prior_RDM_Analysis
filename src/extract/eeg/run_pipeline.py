@@ -112,7 +112,7 @@ CPP_RESP_WINDOW = (-0.400, 0.050)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def load_brainvision(subject_id: str) -> mne.io.Raw:
+def load_brainvision(subject_id: str) -> mne.io.BaseRaw:
     """Load a BrainVision recording, patching any internal filename mismatches.
 
     Some recordings have DataFile/MarkerFile headers pointing to a generic
@@ -160,7 +160,7 @@ def load_brainvision(subject_id: str) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def configure_channels(raw: mne.io.Raw) -> mne.io.Raw:
+def configure_channels(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Set EOG channel types and add FCz as a flat reference channel."""
     eog_chs: list[str] = [c for c in ("HEOG", "VEOG") if c in raw.ch_names]
     if eog_chs:
@@ -181,7 +181,7 @@ def configure_channels(raw: mne.io.Raw) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def set_montage(raw: mne.io.Raw) -> mne.io.Raw:
+def set_montage(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Apply standard_1020 montage, silently ignoring unrecognised channels."""
     montage = mne.channels.make_standard_montage("standard_1020")
     raw.set_montage(montage, match_case=False, on_missing="ignore", verbose=False)
@@ -194,7 +194,7 @@ def set_montage(raw: mne.io.Raw) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def get_events(raw: mne.io.Raw) -> tuple[np.ndarray, dict[str, int]]:
+def get_events(raw: mne.io.BaseRaw) -> tuple[np.ndarray, dict[str, int]]:
     """Extract events from BrainVision annotations.
 
     Returns:
@@ -211,7 +211,7 @@ def get_events(raw: mne.io.Raw) -> tuple[np.ndarray, dict[str, int]]:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def apply_filters(raw: mne.io.Raw, hp_freq: float = HP_FREQ) -> mne.io.Raw:
+def apply_filters(raw: mne.io.BaseRaw, hp_freq: float = HP_FREQ) -> mne.io.BaseRaw:
     """Apply high-pass and notch filters to continuous data.
 
     Must be called before resampling to 250 Hz so the 150 Hz notch is within
@@ -246,7 +246,7 @@ def apply_filters(raw: mne.io.Raw, hp_freq: float = HP_FREQ) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def resample(raw: mne.io.Raw) -> mne.io.Raw:
+def resample(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Downsample to SFREQ_TARGET Hz."""
     raw.resample(SFREQ_TARGET, npad="auto", verbose=False)
     print(f"  Resampled → {SFREQ_TARGET} Hz")
@@ -258,7 +258,7 @@ def resample(raw: mne.io.Raw) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def mark_experiment_bounds(raw: mne.io.Raw, events: np.ndarray) -> mne.io.Raw:
+def mark_experiment_bounds(raw: mne.io.BaseRaw, events: np.ndarray) -> mne.io.BaseRaw:
     """Annotate data outside the experimental period with BAD_ labels.
 
     Uses block-start triggers (1–8) or practice-start (200) to find the
@@ -313,7 +313,7 @@ def mark_experiment_bounds(raw: mne.io.Raw, events: np.ndarray) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def detect_bad_channels(raw: mne.io.Raw) -> mne.io.Raw:
+def detect_bad_channels(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Mark flatline EEG channels (SD < 0.5 µV) as bad in-place.
 
     FCz is excluded from the check since it is flat by design (online ref).
@@ -324,7 +324,7 @@ def detect_bad_channels(raw: mne.io.Raw) -> mne.io.Raw:
     Returns:
         Raw data with bad channels added to raw.info['bads'].
     """
-    eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, exclude=[])
+    eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, exclude=[])  # pyright: ignore[reportArgumentType]  # MNE stub
     eeg_chs: list[str] = [raw.ch_names[i] for i in eeg_picks]
     chs_check: list[str] = [c for c in eeg_chs if c != "FCz"]
     picks: list[int] = [raw.ch_names.index(c) for c in chs_check]
@@ -350,7 +350,7 @@ def detect_bad_channels(raw: mne.io.Raw) -> mne.io.Raw:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def set_reference(raw: mne.io.Raw) -> mne.io.Raw:
+def set_reference(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Apply average reference across all EEG channels including FCz."""
     raw.set_eeg_reference(ref_channels="average", projection=False, verbose=False)
     print("  Average reference applied (FCz included)")
@@ -365,7 +365,7 @@ def set_reference(raw: mne.io.Raw) -> mne.io.Raw:
 def _run_preprocessing(
     subject_id: str,
     hp_freq: float,
-) -> tuple[mne.io.Raw, np.ndarray, dict[str, int]]:
+) -> tuple[mne.io.BaseRaw, np.ndarray, dict[str, int]]:
     """Run steps 1–10 common to both pipeline passes.
 
     Args:
@@ -376,7 +376,7 @@ def _run_preprocessing(
     Returns:
         Tuple of (preprocessed raw, events at 250 Hz, event_id dict).
     """
-    raw: mne.io.Raw = load_brainvision(subject_id)
+    raw: mne.io.BaseRaw = load_brainvision(subject_id)
     raw = configure_channels(raw)
     raw = set_montage(raw)
     _events_orig, _event_id = get_events(raw)  # needed before filter/resample
@@ -401,7 +401,7 @@ def _run_preprocessing(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def run_ica(raw: mne.io.Raw) -> mne.preprocessing.ICA:
+def run_ica(raw: mne.io.BaseRaw) -> mne.preprocessing.ICA:
     """Fit ICA and auto-detect EOG artefact components.
 
     Args:
@@ -414,7 +414,7 @@ def run_ica(raw: mne.io.Raw) -> mne.preprocessing.ICA:
         n_components=N_ICA,
         method="picard",
         random_state=ICA_SEED,
-        max_iter=1000,
+        max_iter=1000,  # pyright: ignore[reportArgumentType]  # MNE stub
         verbose=False,
     )
     eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, exclude="bads")
@@ -528,7 +528,7 @@ def load_ica_review(subject_id: str) -> dict[str, Any]:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def apply_ica_and_interpolate(raw: mne.io.Raw, ica: mne.preprocessing.ICA) -> mne.io.Raw:
+def apply_ica_and_interpolate(raw: mne.io.BaseRaw, ica: mne.preprocessing.ICA) -> mne.io.BaseRaw:
     """Apply confirmed ICA exclusions and interpolate bad channels.
 
     Args:
@@ -586,7 +586,7 @@ def build_trial_metadata(onset_events: np.ndarray, sfreq: float) -> pd.DataFrame
 
 
 def extract_epochs(
-    raw: mne.io.Raw,
+    raw: mne.io.BaseRaw,
     events: np.ndarray,
     event_id: dict[str, int],
 ) -> mne.Epochs:
@@ -666,7 +666,7 @@ def build_response_metadata(resp_events: np.ndarray, sfreq: float) -> pd.DataFra
 
 
 def extract_response_epochs(
-    raw: mne.io.Raw,
+    raw: mne.io.BaseRaw,
     events: np.ndarray,
     event_id: dict[str, int],
 ) -> mne.Epochs | None:
@@ -826,9 +826,9 @@ def generate_cpp_qc(
 
         ax_topo = fig.add_subplot(gs[row, 1])
         try:
-            cbar_ax = ax_topo.inset_axes([1.05, 0.1, 0.05, 0.8])
+            cbar_ax = ax_topo.inset_axes((1.05, 0.1, 0.05, 0.8))
             evoked.plot_topomap(
-                times=[peak_t],
+                times=[peak_t],  # pyright: ignore[reportArgumentType]  # MNE stub
                 average=half_w * 2,
                 axes=[ax_topo, cbar_ax],
                 show=False,
@@ -867,7 +867,7 @@ def generate_cpp_qc(
 
 def save_checkpoints(
     subject_id: str,
-    raw: mne.io.Raw,
+    raw: mne.io.BaseRaw,
     ica: mne.preprocessing.ICA,
     epochs_stim: mne.Epochs,
     epochs_resp: mne.Epochs | None,
@@ -971,7 +971,7 @@ def run_ica_stage(subject_id: str) -> None:
     print(hr)
 
     print("\n[1/11] Loading and preprocessing (1 Hz HP)…")
-    raw: mne.io.Raw
+    raw: mne.io.BaseRaw
     events: np.ndarray
     event_id: dict[str, int]
     raw, events, event_id = _run_preprocessing(subject_id, hp_freq=HP_FREQ_ICA)
@@ -1017,7 +1017,7 @@ def run_final_stage(subject_id: str) -> None:
     print(f"  Notes: {review.get('notes', '')}")
 
     print("\n[2/15] Loading and preprocessing (0.1 Hz HP)…")
-    raw: mne.io.Raw
+    raw: mne.io.BaseRaw
     events: np.ndarray
     event_id: dict[str, int]
     raw, events, event_id = _run_preprocessing(subject_id, hp_freq=HP_FREQ)

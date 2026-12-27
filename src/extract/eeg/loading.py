@@ -12,7 +12,7 @@ import mne
 from mne_bids import BIDSPath, read_raw_bids
 
 
-def load_eeg_data(subject_id: str, bids_root: str, task: str = "adaptivecontrol") -> mne.io.Raw:
+def load_eeg_data(subject_id: str, bids_root: str, task: str = "adaptivecontrol") -> mne.io.BaseRaw:
     """
     Load EEG data from BIDS format
 
@@ -27,7 +27,7 @@ def load_eeg_data(subject_id: str, bids_root: str, task: str = "adaptivecontrol"
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     """
     bids_path = BIDSPath(subject=subject_id, task=task, suffix="eeg", extension=".vhdr", root=bids_root)

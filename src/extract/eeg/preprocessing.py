@@ -12,20 +12,20 @@ import pandas as pd
 from .events import get_block_events
 
 
-def preprocess_pipeline(raw: mne.io.Raw, metadata: pd.DataFrame) -> mne.io.Raw:
+def preprocess_pipeline(raw: mne.io.BaseRaw, metadata: pd.DataFrame) -> mne.io.BaseRaw:
     """
     Main preprocessing chain
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     metadata : pd.DataFrame
         Event metadata
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Preprocessed raw data
     """
     # 1. Channel configuration
@@ -52,18 +52,18 @@ def preprocess_pipeline(raw: mne.io.Raw, metadata: pd.DataFrame) -> mne.io.Raw:
     return raw
 
 
-def configure_channels(raw: mne.io.Raw) -> mne.io.Raw:
+def configure_channels(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Configure channel types and remove EOG channels
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data with configured channels
     """
     # Set channel types for EOG channels
@@ -76,18 +76,18 @@ def configure_channels(raw: mne.io.Raw) -> mne.io.Raw:
     return raw
 
 
-def add_fcz_channel(raw: mne.io.Raw) -> mne.io.Raw:
+def add_fcz_channel(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Add FCz channel with proper coordinates
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data with FCz channel added
     """
     if "FCz" not in raw.ch_names:
@@ -119,18 +119,18 @@ def add_fcz_channel(raw: mne.io.Raw) -> mne.io.Raw:
     return raw
 
 
-def setup_montage(raw: mne.io.Raw) -> mne.io.Raw:
+def setup_montage(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Setup channel montage for proper electrode locations
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data with montage set
     """
     # Use standard 10-20 montage
@@ -140,20 +140,20 @@ def setup_montage(raw: mne.io.Raw) -> mne.io.Raw:
     return raw
 
 
-def reject_experimental_blocks(raw: mne.io.Raw, metadata: pd.DataFrame) -> mne.io.Raw:
+def reject_experimental_blocks(raw: mne.io.BaseRaw, metadata: pd.DataFrame) -> mne.io.BaseRaw:
     """
     Remove data outside experimental blocks using annotations
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
     metadata : pd.DataFrame
         Event metadata
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data with only experimental blocks
     """
     # Get block events (now returns integers)
@@ -263,46 +263,46 @@ def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return merged
 
 
-def apply_filtering(raw: mne.io.Raw) -> mne.io.Raw:
+def apply_filtering(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Apply highpass filter and detrending
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Filtered raw data
     """
     # Highpass filter at 0.1 Hz
     raw.filter(l_freq=0.1, h_freq=None, method="fir", fir_design="firwin", phase="zero")
 
     # Detrend data
-    raw._data = mne.preprocessing.detrend(raw._data)
+    raw._data = mne.filter.detrend(raw._data, order=1)
 
     return raw
 
 
-def setup_referencing(raw: mne.io.Raw) -> mne.io.Raw:
+def setup_referencing(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Setup FCz average referencing
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Re-referenced raw data
     """
     # Set FCz as reference
     if "FCz" in raw.ch_names:
-        raw.set_eeg_reference(ref_channels=["FCz"], projection=False)
+        raw.set_eeg_reference(ref_channels=["FCz"], projection=False)  # pyright: ignore[reportArgumentType]  # MNE stub
     else:
         # If FCz not available, use average reference
         raw.set_eeg_reference(ref_channels="average", projection=False)
@@ -310,18 +310,18 @@ def setup_referencing(raw: mne.io.Raw) -> mne.io.Raw:
     return raw
 
 
-def remove_eog_channels(raw: mne.io.Raw) -> mne.io.Raw:
+def remove_eog_channels(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """
     Remove EOG channels from data
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
     --------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw data without EOG channels
     """
     eog_channels = ["HEOG", "VEOG"]

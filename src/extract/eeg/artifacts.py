@@ -5,7 +5,7 @@ import numpy as np
 from mne.preprocessing import ICA
 
 
-def detect_bad_channels(raw: mne.io.Raw) -> tuple[mne.io.Raw, dict[str, list[str]]]:
+def detect_bad_channels(raw: mne.io.BaseRaw) -> tuple[mne.io.BaseRaw, dict[str, list[str]]]:
     """Detect and mark bad EEG channels using flatline, correlation, and line-noise criteria.
 
     Args:
@@ -37,7 +37,7 @@ def detect_bad_channels(raw: mne.io.Raw) -> tuple[mne.io.Raw, dict[str, list[str
 
     if len(eeg_channels) > 1:
         eeg_data = raw.get_data(picks=eeg_picks)
-        corr_matrix = np.corrcoef(eeg_data)
+        corr_matrix: np.ndarray = np.atleast_2d(np.corrcoef(eeg_data))
         for i in range(len(eeg_channels)):
             for j in range(i + 1, len(eeg_channels)):
                 if abs(corr_matrix[i, j]) > correlation_threshold:
@@ -51,7 +51,8 @@ def detect_bad_channels(raw: mne.io.Raw) -> tuple[mne.io.Raw, dict[str, list[str
 
     eeg_picks = mne.pick_types(raw.info, eeg=True, eog=False, stim=False)
     if len(eeg_picks) > 0:
-        psd, freqs = mne.time_frequency.psd_welch(raw, fmin=45, fmax=55, tmax=60, picks=eeg_picks, verbose=False)
+        spectrum = raw.compute_psd(method="welch", fmin=45, fmax=55, tmax=60, picks=eeg_picks, verbose=False)
+        psd, freqs = spectrum.get_data(return_freqs=True)
         freq_50_idx: int = int(np.argmin(np.abs(freqs - 50)))
         power_50hz = psd[:, freq_50_idx]
         z_scores = (power_50hz - np.mean(power_50hz)) / np.std(power_50hz)
@@ -74,7 +75,7 @@ def detect_bad_channels(raw: mne.io.Raw) -> tuple[mne.io.Raw, dict[str, list[str
     return raw, rejected_info
 
 
-def apply_asr(raw: mne.io.Raw, cutoff: float = 20.0) -> mne.io.Raw:
+def apply_asr(raw: mne.io.BaseRaw, cutoff: float = 20.0) -> mne.io.BaseRaw:
     """Apply Artifact Subspace Reconstruction to continuous EEG data.
 
     Calibrates ASR on segments not covered by BAD annotations, then
@@ -94,13 +95,13 @@ def apply_asr(raw: mne.io.Raw, cutoff: float = 20.0) -> mne.io.Raw:
     """
     from asrpy import ASR
 
-    asr: ASR = ASR(sfreq=raw.info["sfreq"], cutoff=cutoff)
+    asr: ASR = ASR(sfreq=raw.info["sfreq"], cutoff=cutoff)  # pyright: ignore[reportArgumentType]  # asrpy infers int from its default
     asr.fit(raw)
     raw = asr.transform(raw)
     return raw
 
 
-def apply_line_noise_removal(raw: mne.io.Raw) -> mne.io.Raw:
+def apply_line_noise_removal(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
     """Remove 50 Hz line noise and harmonics via spectrum_fit notch filtering.
 
     Args:
@@ -113,7 +114,7 @@ def apply_line_noise_removal(raw: mne.io.Raw) -> mne.io.Raw:
     return raw
 
 
-def ica_pipeline(raw: mne.io.Raw, n_components: int = 20) -> ICA:
+def ica_pipeline(raw: mne.io.BaseRaw, n_components: int = 20) -> ICA:
     """Run ICA decomposition and automatically flag EOG and ECG artefact components.
 
     Args:
@@ -144,7 +145,7 @@ def ica_pipeline(raw: mne.io.Raw, n_components: int = 20) -> ICA:
     return ica
 
 
-def apply_ica_rejection(raw: mne.io.Raw, ica: ICA, bad_components: list[int]) -> mne.io.Raw:
+def apply_ica_rejection(raw: mne.io.BaseRaw, ica: ICA, bad_components: list[int]) -> mne.io.BaseRaw:
     """Remove flagged ICA components from continuous data.
 
     Args:

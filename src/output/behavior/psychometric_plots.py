@@ -128,7 +128,7 @@ def group_level_agg(subj: pl.DataFrame) -> pd.DataFrame:
     # Ordered categorical for facet
     present = pdf["Condition"].unique().tolist()
     ordered = [c for c in CONDITION_ORDER if c in present]
-    pdf["condition_label"] = pdf["Condition"].map(CONDITION_LABELS)
+    pdf["condition_label"] = pdf["Condition"].map(CONDITION_LABELS.get)
     cond_label_order = [CONDITION_LABELS[c] for c in ordered]
     pdf["condition_label"] = pd.Categorical(pdf["condition_label"], categories=cond_label_order, ordered=True)
     pdf["Group"] = pd.Categorical(pdf["Group"], categories=["HC", "PD"], ordered=True)

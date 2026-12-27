@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 
-def code_events(raw: mne.io.Raw) -> tuple[np.ndarray, pd.DataFrame]:
+def code_events(raw: mne.io.BaseRaw) -> tuple[np.ndarray, pd.DataFrame]:
     """
     Translate MATLAB event coding to Python
 
@@ -19,7 +19,7 @@ def code_events(raw: mne.io.Raw) -> tuple[np.ndarray, pd.DataFrame]:
 
     Parameters:
     -----------
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:
@@ -40,7 +40,7 @@ def code_events(raw: mne.io.Raw) -> tuple[np.ndarray, pd.DataFrame]:
     return modified_events, metadata
 
 
-def handle_incorrect_responses(events: np.ndarray, raw: mne.io.Raw) -> np.ndarray:
+def handle_incorrect_responses(events: np.ndarray, raw: mne.io.BaseRaw) -> np.ndarray:
     """
     Handle response events for random-dot motion task
 
@@ -53,7 +53,7 @@ def handle_incorrect_responses(events: np.ndarray, raw: mne.io.Raw) -> np.ndarra
     -----------
     events : np.ndarray
         MNE events array
-    raw : mne.io.Raw
+    raw : mne.io.BaseRaw
         Raw EEG data
 
     Returns:

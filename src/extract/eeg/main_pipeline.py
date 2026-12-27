@@ -70,7 +70,7 @@ def run_single_subject(
     try:
         # Step 1: Load raw data
         print("Step 1: Loading raw EEG data...")
-        raw: mne.io.Raw = load_eeg_data(subject_id, bids_root)
+        raw: mne.io.BaseRaw = load_eeg_data(subject_id, bids_root)
         print(f"  Loaded: {len(raw.times)} samples, {len(raw.ch_names)} channels")
 
         # Step 2: Event coding
