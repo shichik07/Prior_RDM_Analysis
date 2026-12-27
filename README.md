@@ -1,6 +1,6 @@
 # Prior RDM Analysis
 
-**Last updated:** 2026-06-23
+**Last updated:** 2026-12-27
 
 EEG and behavioural analysis pipeline for *Informed Visual Decisions in Parkinson's Disease* — Carl von Ossietzky Universität Oldenburg.
 
@@ -24,7 +24,7 @@ uv sync
 
 ## Project structure
 
-```
+```text
 Prior_RDM_Analysis/
 ├── src/
 │   ├── extract/
@@ -53,8 +53,9 @@ python src/extract/eeg/run_pipeline.py --subject ANA60 --stage ica
 ```
 
 **Human review (required before Pass 2):**
+
 1. Inspect `data/processed/eeg/ANA60/ANA60_ica_components.png`.
-2. Load `ANA60_ica.fif` in MNE for detailed inspection if needed.
+2. Inspect `ANA60_ica_properties.pdf`: one page per component with its average time course around stimulus onset and its frequency spectrum. To rebuild it from a saved ICA without refitting or changing the review file, run `--stage plots`.
 3. Edit `confirmed_exclude` in `ANA60_ica_review.json` if the auto-detection missed or over-flagged components.
 4. Set `"reviewed": true` in the JSON.
 
@@ -80,19 +81,20 @@ python src/extract/eeg/run_pipeline.py --subject ANA60 --stage final
 | 8 | Experiment bounds | Pre- and post-experiment segments annotated as `BAD` |
 | 9 | Bad channels | Flatline detection (SD < 0.5 µV) |
 | 10 | Reference | Average reference (FCz included) |
-| 11† | ICA | 20 components, Picard (seed=97); auto EOG detection | Pass 1 only |
-| 12† | Human review | Edit `*_ica_review.json`, set `"reviewed": true` | Pass 1 only |
-| 11‡ | Apply ICA | Confirmed components removed; bad channels interpolated | Pass 2 only |
-| 12‡ | Stimulus epochs | Onset codes 31–64, −200 to 1000 ms, baseline −200 to 0 ms | Pass 2 only |
-| 13‡ | Response epochs | Response codes 131–168, −1000 to 500 ms, baseline −1000 to −800 ms | Pass 2 only |
-| 14‡ | Epoch rejection | EEG > 100 µV or EOG > 200 µV dropped | Pass 2 only |
-| 15‡ | Save + QC | `.fif` files, metadata CSVs, CPP ERP QC figure, log | Pass 2 only |
+| 11† | ICA | 20 components, Picard (seed=97); auto EOG detection (Pass 1 only) |
+| 12† | Human review | Edit `*_ica_review.json`, set `"reviewed": true` (Pass 1 only) |
+| 11‡ | Apply ICA | Confirmed components removed; bad channels interpolated (Pass 2 only) |
+| 12‡ | Stimulus epochs | Onset codes 31–64, −200 to 1000 ms, baseline −200 to 0 ms (Pass 2 only) |
+| 13‡ | Response epochs | Response codes 131–168, −1000 to 500 ms, baseline −1000 to −800 ms (Pass 2 only) |
+| 14‡ | Epoch rejection | EEG > 100 µV or EOG > 200 µV dropped (Pass 2 only) |
+| 15‡ | Save + QC | `.fif` files, metadata CSVs, CPP ERP QC figure, log (Pass 2 only) |
 
 **Outputs** (written to `data/processed/eeg/<subject>/`):
 
-```
+```text
 <subject>_ica.fif                       — fitted ICA (Pass 1)
 <subject>_ica_components.png            — component topomaps for review (Pass 1)
+<subject>_ica_properties.pdf            — time course and spectrum per component (Pass 1)
 <subject>_ica_review.json               — exclusion list + review flag (Pass 1)
 <subject>_preprocessed_raw.fif          — final cleaned continuous data (Pass 2)
 <subject>_epochs_stimulus.fif           — stimulus-locked epochs (Pass 2)
@@ -169,20 +171,26 @@ pre-commit install
 
 ## Contact
 
-Julius Kricheldorff — julius@kricheldorff.de  
-Repository: https://github.com/shichik07/Prior_RDM_Analysis
+Julius Kricheldorff — <julius@kricheldorff.de>
+Repository: <https://github.com/shichik07/Prior_RDM_Analysis>
 
 ---
 
 ## Changelog
 
+### 2026-12-27
+
+- Pass 1 also saves `<subject>_ica_properties.pdf` with the time course and spectrum of each component; `--stage plots` rebuilds it from a saved ICA.
+
 ### 2026-06-23
+
 - Refactor EEG pipeline into two-pass approach: 1 Hz HP + ICA identification (Pass 1) and 0.1 Hz HP + ICA application + epoching (Pass 2).
 - Add human review step via `{subject}_ica_review.json` between passes.
 - Add `--stage ica | final` argument to `run_pipeline.py`.
 - Update README pipeline table and output file list to reflect two-pass structure.
 
 ### 2026-06-21
+
 - Add `Last updated` header and `Changelog` section.
 - Replace `black` / `mypy` with `ruff-format` / `pyright` in code quality instructions.
 - Add `pre-commit install` step to code quality section.

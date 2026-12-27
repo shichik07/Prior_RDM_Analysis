@@ -137,6 +137,7 @@ def check_and_approve_review(output_dir: Path, subject_id: str) -> None:
     out: Path = output_dir / subject_id
     assert (out / f"{subject_id}_ica.fif").exists()
     assert (out / f"{subject_id}_ica_components.png").exists()
+    assert (out / f"{subject_id}_ica_properties.pdf").exists()
     review_path: Path = out / f"{subject_id}_ica_review.json"
     review: dict[str, object] = json.loads(review_path.read_text())
     assert review["auto_exclude"], "the synthetic blinks should be auto-detected"
@@ -182,6 +183,26 @@ def test_single_subject(pipeline_dirs: tuple[Path, Path], monkeypatch: pytest.Mo
     check_and_approve_review(output_dir, "SYN01")
     run_cli(monkeypatch, "run_pipeline", "--subject", "SYN01", "--stage", "final")
     check_final_outputs(output_dir, "SYN01")
+
+
+def test_plots_stage_keeps_review(pipeline_dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    """--stage plots rebuilds the PDF and leaves the ICA and the edited review alone."""
+    eeg_dir, output_dir = pipeline_dirs
+    write_recording(eeg_dir, "SYN01", seed=1)
+    with pytest.raises(FileNotFoundError, match="Run --stage ica first"):
+        run_cli(monkeypatch, "run_pipeline", "--subject", "SYN01", "--stage", "plots")
+
+    run_cli(monkeypatch, "run_pipeline", "--subject", "SYN01", "--stage", "ica")
+    out: Path = output_dir / "SYN01"
+    pdf_path: Path = out / "SYN01_ica_properties.pdf"
+    pdf_path.unlink()
+    check_files: list[Path] = [out / "SYN01_ica.fif", out / "SYN01_ica_review.json"]
+    check_files[1].write_text('{"confirmed_exclude": [0, 3], "reviewed": true}')
+    before: list[bytes] = [f.read_bytes() for f in check_files]
+
+    run_cli(monkeypatch, "run_pipeline", "--subject", "SYN01", "--stage", "plots")
+    assert pdf_path.read_bytes().startswith(b"%PDF")
+    assert [f.read_bytes() for f in check_files] == before
 
 
 def test_batch(
