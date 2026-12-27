@@ -422,8 +422,9 @@ def run_ica(raw: mne.io.BaseRaw) -> mne.preprocessing.ICA:
     print(f"  ICA fitted: {N_ICA} components (Picard, seed={ICA_SEED})")
 
     try:
-        eog_idx: list[int]
-        eog_idx, _ = ica.find_bads_eog(raw, verbose=False)
+        eog_found, _ = ica.find_bads_eog(raw, verbose=False)
+        # MNE returns NumPy integers, which json.dumps cannot write to the review file
+        eog_idx: list[int] = [int(i) for i in eog_found]
         ica.exclude = eog_idx
         print(f"  Auto-detected EOG components: {eog_idx}")
     except Exception as exc:

@@ -47,9 +47,18 @@ def discover_subjects() -> list[str]:
 
 
 def already_processed(subject_id: str, stage: str) -> bool:
-    """True if the expected output file of this stage exists for this subject."""
-    suffix = "ica.fif" if stage == "ica" else "epochs_stimulus.fif"
-    out = OUTPUT_DIR / subject_id / f"{subject_id}_{suffix}"
+    """Check whether a stage has already finished for a subject.
+
+    Args:
+        subject_id: Subject folder name under EEG_DIR.
+        stage: Pipeline stage, "ica" or "final".
+
+    Returns:
+        True if the output file that marks the stage as done exists.
+    """
+    # The review file is written last in Pass 1, so an interrupted run is not skipped
+    suffix: str = "ica_review.json" if stage == "ica" else "epochs_stimulus.fif"
+    out: Path = OUTPUT_DIR / subject_id / f"{subject_id}_{suffix}"
     return out.exists()
 
 

@@ -36,12 +36,12 @@ def test_basic_functionality():
 
     # Test SXXX code parsing
     print("  Testing SXXX code parsing...")
-    test_codes = [21, 22, 31, 32, 41, 42]
-    for code in test_codes:
+    expected_parts: dict[int, str] = {1: "Start Block", 20: "Fixation", 31: "Onset", 42: "Onset", 131: "Response"}
+    for code, part in expected_parts.items():
         conditions = parse_sxxx_code(code)
         assert isinstance(conditions, dict)
-        assert "part" in conditions
-        print(f"    Code {code}: {conditions['part']}, {conditions['answer']}")
+        assert conditions["part"] == part
+        print(f"    Code {code}: {conditions['part']}, {conditions['response_accuracy']}")
 
     print("✅ Basic functionality tests passed!")
 
@@ -53,8 +53,7 @@ def test_config_creation():
     print("Testing configuration creation...")
 
     with tempfile.TemporaryDirectory() as temp_dir:
-        config_path = os.path.join(temp_dir, "test_config.json")
-        create_config_file(temp_dir, {"test": "value"})
+        config_path: str = create_config_file(temp_dir, {"test": "value"})
 
         assert os.path.exists(config_path)
         print("  Configuration file created successfully")
