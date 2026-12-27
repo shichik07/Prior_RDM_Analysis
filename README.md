@@ -1,292 +1,196 @@
 # Prior RDM Analysis
 
-A comprehensive Python implementation of EEG preprocessing for decision-making experiments in Parkinson's disease research, migrating from MATLAB/EEGLAB to modern Python/MNE-Python with polars for efficient data processing.
+**Last updated:** 2026-12-27
 
-## Project Summary
+EEG and behavioural analysis pipeline for *Informed Visual Decisions in Parkinson's Disease* — Carl von Ossietzky Universität Oldenburg.
 
-This project investigates decision-making impairments in Parkinson's disease (PD) using drift diffusion modeling (DDM) and EEG analysis. Building on Perugini et al.'s discovery that PD patients cannot incorporate prior information into decisions, we examine whether this deficit extends beyond starting point adjustments to drift rate adaptations. Our study tests if informing participants about decision-relevant information (rather than outcome probabilities) reveals different patterns of impairment in PD versus healthy controls.
+The study examines whether PD patients fail to incorporate prior directional information into both the starting point *and* the drift rate of evidence accumulation, using a random-dot-motion paradigm with four prior conditions (uninformative, mono, partial, full).
 
-The comprehensive EEG preprocessing pipeline ensures high-quality neural data for DDM analysis, implementing advanced artifact removal, ICA decomposition, and BIDS-compatible processing. Originally developed in MATLAB/EEGLAB, this Python implementation leverages modern neuroimaging tools (MNE-Python) and efficient data processing (polars) to support rigorous investigation of prior information processing deficits in PD. The pipeline preserves decision-related neural signals while removing noise, enabling precise measurement of cognitive mechanisms underlying impaired decision-making in neurological disorders.
-
-This project provides a complete preprocessing pipeline for EEG data from decision-making experiments in Parkinson's disease research, originally implemented in MATLAB using EEGLAB. The Python implementation maintains all original functionality while leveraging modern neuroimaging tools and efficient data processing with polars.
-
-## Features
-
-- **Complete EEG Preprocessing Pipeline**: Full migration from MATLAB EEGLAB to Python MNE-Python
-- **Complex Event Coding System**: Implements the SXXX trigger code parsing for experimental conditions
-- **Advanced Artifact Removal**: ASR replacement using autoreject, ICA decomposition, and channel interpolation
-- **BIDS Compatibility**: Full support for BIDS-formatted EEG data
-- **Modern Python Stack**: Python 3.12, uv package manager, polars for data processing
-- **Modular Architecture**: Clean separation of concerns across 6 specialized modules
-- **Checkpoint System**: Robust intermediate result saving and loading
-- **Command-Line Interface**: Easy batch processing and single-subject analysis
-- **Quality Control**: Comprehensive logging and validation throughout the pipeline
+---
 
 ## Installation
 
-### Prerequisites
-
-- Python 3.12 or higher
-- [uv](https://github.com/astral-sh/uv) package manager (recommended)
-
-### Quick Start with uv
+**Requires Python 3.12+ and [uv](https://github.com/astral-sh/uv).**
 
 ```bash
-# Clone the repository
 git clone https://github.com/shichik07/Prior_RDM_Analysis.git
 cd Prior_RDM_Analysis
-
-# Install dependencies with uv
 uv sync
-
-# Install development dependencies (optional)
-uv sync --extra dev
-
-# Install full environment with docs
-uv sync --extra full
 ```
 
-### Alternative: pip Installation
+> **External drive**: raw EEG data lives on `/mnt/e/priorRDM/Study/EEGData` (WSL) and is never committed to the repository. Processed outputs go to `data/processed/` (also git-ignored).
 
-```bash
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+---
 
-# Install dependencies
-pip install -e .
-```
+## Project structure
 
-## Project Structure
-
-```
+```text
 Prior_RDM_Analysis/
 ├── src/
-│   └── extract/
-│       ├── __init__.py              # Package initialization
-│       ├── loading.py               # BIDS data loading and validation
-│       ├── events.py                # SXXX event coding system
-│       ├── preprocessing.py         # Core preprocessing pipeline
-│       ├── artifacts.py             # Artifact removal and ICA
-│       ├── epoching.py              # Final processing and epoching
-│       ├── utils.py                 # Utilities and checkpoint system
-│       ├── main_pipeline.py         # Command-line interface
-│       └── test_pipeline.py         # Testing framework
-├── plan/
-│   └── eeg/
-│       └── EEG_Preprocessing_Implementation_Plan.md
-├── pyproject.toml                   # Project configuration
-└── README.md
+│   ├── extract/
+│   │   └── eeg/
+│   │       ├── run_pipeline.py   # two-pass EEG preprocessing entry point
+│   │       ├── run_all.py        # batch wrapper
+│   └── transform/
+│       └── behavior/
+│           └── preprocess.py     # behavioural data cleaning (Polars)
+├── pyproject.toml
+└── uv.lock
 ```
 
-## Usage
+---
 
-### Command Line Interface
+## EEG preprocessing
 
-Process a single subject:
-```bash
-uv run eeg-pipeline --bids-root /path/to/bids --output /path/to/output --subject sub-01
-```
+The pipeline uses a **two-pass approach** to obtain clean, low-frequency-drift-free ICA components:
 
-Process all subjects:
-```bash
-uv run eeg-pipeline --bids-root /path/to/bids --output /path/to/output
-```
+### Pass 1 — ICA identification (`--stage ica`)
 
-Process specific subjects:
-```bash
-uv run eeg-pipeline --bids-root /path/to/bids --output /path/to/output --subjects sub-01 sub-02 sub-03
-```
-
-Create configuration file:
-```bash
-uv run eeg-pipeline --create-config /path/to/config.json
-```
-
-### Python API
-
-```python
-from src.extract import (
-    load_eeg_data, 
-    code_events, 
-    preprocess_pipeline,
-    detect_bad_channels,
-    ica_pipeline,
-    final_processing
-)
-from src.extract.artifacts import apply_line_noise_removal, asr_replacement
-
-# Load data
-raw = load_eeg_data('sub-01', '/path/to/bids')
-
-# Process events
-events, metadata = code_events(raw)
-
-# Preprocess
-raw = preprocess_pipeline(raw, metadata)
-
-# Artifact removal
-raw, rejected_info = detect_bad_channels(raw)
-raw = apply_line_noise_removal(raw)
-raw = asr_replacement(raw)
-
-# ICA
-ica = ica_pipeline(raw)
-
-# Final processing
-epochs = final_processing(raw, ica, metadata, 'sub-01', '/path/to/output')
-```
-
-## Pipeline Stages
-
-### 1. Data Loading
-- Load BIDS-formatted EEG data using MNE-BIDS
-- Validate directory structure and file integrity
-- Support for BrainVision (.vhdr) and other formats
-
-### 2. Event Processing
-- Complex SXXX trigger code parsing
-- Experimental condition categorization:
-  - **Part**: Onset, Response, Fixation, Start/End Block
-  - **AnalyseType**: MI, MC, main_incon, main_con
-  - **Congruency**: congruent, incongruent
-  - **Trial**: inducer, diagnostic
-  - **Answer**: correct, incorrect
-- Incorrect response event renaming
-
-### 3. Preprocessing
-- Channel configuration (EEG/EOG types, FCz addition)
-- Resampling to 250 Hz
-- Temporal data rejection (outside experimental blocks)
-- Highpass filtering (0.1 Hz)
-- Detrending
-- FCz average referencing
-
-### 4. Artifact Removal
-- Automatic bad channel detection
-- Line noise removal (50 Hz)
-- ASR-like burst rejection using autoreject
-- ICA decomposition with component selection
-- Channel interpolation
-
-### 5. Epoching
-- Epoch extraction (-0.2 to 1.0 seconds around stimuli)
-- Metadata preservation
-- Quality control metrics
-- Evoked response computation
-
-## Configuration
-
-The pipeline supports extensive configuration through JSON files:
-
-```json
-{
-  "preprocessing": {
-    "resample_freq": 250,
-    "highpass_freq": 0.1,
-    "line_noise_freq": 50,
-    "reference_channel": "FCz"
-  },
-  "artifacts": {
-    "flatline_threshold": 1e-6,
-    "correlation_threshold": 0.8,
-    "line_noise_threshold": 5,
-    "n_components": 20
-  },
-  "epoching": {
-    "tmin": -0.2,
-    "tmax": 1.0,
-    "baseline": null
-  }
-}
-```
-
-## Data Processing with Polars
-
-While MNE-Python handles the neuroimaging data, polars is used for efficient processing of:
-- Event metadata and experimental conditions
-- Quality control metrics
-- Processing logs and summaries
-- Statistical analyses and aggregations
-
-## Development
-
-### Setup Development Environment
+Preprocesses with a 1 Hz high-pass filter (removes slow drifts that smear ICA components), fits 20-component Picard ICA, auto-detects EOG artefacts, and saves outputs for human review.
 
 ```bash
-# Install development dependencies
-uv sync --extra dev
+python src/extract/eeg/run_pipeline.py --subject ANA60 --stage ica
+```
 
-# Set up pre-commit hooks
+**Human review (required before Pass 2):**
+
+1. Inspect `data/processed/eeg/ANA60/ANA60_ica_components.png`.
+2. Inspect `ANA60_ica_properties.pdf`: one page per component with its average time course around stimulus onset and its frequency spectrum. To rebuild it from a saved ICA without refitting or changing the review file, run `--stage plots`.
+3. Edit `confirmed_exclude` in `ANA60_ica_review.json` if the auto-detection missed or over-flagged components.
+4. Set `"reviewed": true` in the JSON.
+
+### Pass 2 — Final preprocessing (`--stage final`)
+
+Reloads the raw data, preprocesses with the ERP-appropriate 0.1 Hz high-pass, applies the human-confirmed ICA components, and extracts epochs.
+
+```bash
+python src/extract/eeg/run_pipeline.py --subject ANA60 --stage final
+```
+
+### Pipeline steps
+
+| # | Step | Details |
+|---|------|---------|
+| 1 | Load BrainVision | Patches internal filename mismatch in `.vhdr`; converts to `RawArray` |
+| 2 | Channel config | HEOG/VEOG → EOG type; FCz added as zero-data channel (online reference) |
+| 3 | Montage | `standard_1020`; unrecognised channels silently ignored |
+| 4 | Extract events | `mne.events_from_annotations()` |
+| 5 | Filter | **Pass 1**: HP 1 Hz; **Pass 2**: HP 0.1 Hz. Both: notch 50/100/150 Hz. Applied before resample. |
+| 6 | Resample | Downsample to 250 Hz |
+| 7 | Re-extract events | Sample numbers shift after resample |
+| 8 | Experiment bounds | Pre- and post-experiment segments annotated as `BAD` |
+| 9 | Bad channels | Flatline detection (SD < 0.5 µV) |
+| 10 | Reference | Average reference (FCz included) |
+| 11† | ICA | 20 components, Picard (seed=97); auto EOG detection (Pass 1 only) |
+| 12† | Human review | Edit `*_ica_review.json`, set `"reviewed": true` (Pass 1 only) |
+| 11‡ | Apply ICA | Confirmed components removed; bad channels interpolated (Pass 2 only) |
+| 12‡ | Stimulus epochs | Onset codes 31–64, −200 to 1000 ms, baseline −200 to 0 ms (Pass 2 only) |
+| 13‡ | Response epochs | Response codes 131–168, −1000 to 500 ms, baseline −1000 to −800 ms (Pass 2 only) |
+| 14‡ | Epoch rejection | EEG > 100 µV or EOG > 200 µV dropped (Pass 2 only) |
+| 15‡ | Save + QC | `.fif` files, metadata CSVs, CPP ERP QC figure, log (Pass 2 only) |
+
+**Outputs** (written to `data/processed/eeg/<subject>/`):
+
+```text
+<subject>_ica.fif                       — fitted ICA (Pass 1)
+<subject>_ica_components.png            — component topomaps for review (Pass 1)
+<subject>_ica_properties.pdf            — time course and spectrum per component (Pass 1)
+<subject>_ica_review.json               — exclusion list + review flag (Pass 1)
+<subject>_preprocessed_raw.fif          — final cleaned continuous data (Pass 2)
+<subject>_epochs_stimulus.fif           — stimulus-locked epochs (Pass 2)
+<subject>_epochs_response.fif           — response-locked epochs (Pass 2)
+<subject>_epoch_metadata_stimulus.csv   — per-trial condition/coherence table (Pass 2)
+<subject>_epoch_metadata_response.csv   — per-trial accuracy table (Pass 2)
+<subject>_cpp_qc.png                    — CPP ERP + topomap QC figure (Pass 2)
+<subject>_processing_log.txt            — summary stats and file list (Pass 2)
+```
+
+### Batch processing
+
+```bash
+python src/extract/eeg/run_all.py --stage ica              # Pass 1 all subjects
+# ... review all subjects ...
+python src/extract/eeg/run_all.py --stage final            # Pass 2 all subjects
+python src/extract/eeg/run_all.py --stage final --skip-done
+```
+
+### Trigger code scheme
+
+Stimulus onsets are encoded as `10 × condition + coherence`:
+
+| Condition | Codes |
+|-----------|-------|
+| Mono | 31–34 |
+| Di null (uninformative) | 41–44 |
+| Di partial | 51–54 |
+| Di full | 61–64 |
+
+Response triggers (correct / incorrect × 4 conditions × 4 units) span 131–168.
+
+### CPP quality-control figure
+
+`_cpp_qc.png` shows the centro-parietal positivity (CPP) for all accepted epochs:
+
+- **Left column**: ERP at CPP cluster channels, peak marked
+- **Right column**: topomap at peak ±25 ms
+- **Row 1**: stimulus-locked (peak search 200–1000 ms)
+- **Row 2**: response-locked (peak search −400 to +50 ms)
+- CPP channels: Pz, CPz, P1, P2, P3, P4, CP1, CP2, CP3, CP4, POz
+
+---
+
+## Behavioural preprocessing
+
+```bash
+# Clean and validate raw PsychoPy output
+python src/transform/behavior/preprocess.py
+
+# Figures (RT distributions, accuracy, psychometric curves)
+python src/output/behavior/plots.py
+python src/output/behavior/psychometric_plots.py
+```
+
+---
+
+## Code quality
+
+```bash
+uv run ruff format src/
+uv run ruff check src/
+uv run pyright src/
+uv run pytest
+```
+
+Pre-commit hooks enforce all of the above automatically on each commit. Install once with:
+
+```bash
 pre-commit install
 ```
 
-### Testing
-
-```bash
-# Run all tests
-uv run pytest
-
-# Run with coverage
-uv run pytest --cov=src
-
-# Run specific test categories
-uv run pytest -m "not slow"  # Skip slow tests
-uv run pytest -m integration  # Only integration tests
-```
-
-### Code Quality
-
-```bash
-# Format code
-uv run black src/
-
-# Lint code
-uv run ruff check src/
-
-# Type checking
-uv run mypy src/
-```
-
-## Dependencies
-
-## Output Files
-
-The pipeline generates the following output files for each subject:
-
-```
-output_dir/
-└── sub-01/
-    └── eeg/
-        ├── sub-01_preprocessed_raw.fif      # Preprocessed continuous data
-        ├── sub-01_ica.fif                   # ICA components
-        ├── sub-01_epoched.fif               # Final epochs
-        ├── sub-01_metadata.csv              # Event metadata
-        ├── checkpoints/                     # Intermediate results
-        ├── figures/                         # Quality control plots
-        └── logs/
-            └── sub-01_processing_log.json   # Processing log
-```
-
-## Quality Control
-
-The pipeline includes comprehensive quality control:
-
-- **Channel Quality**: Automatic detection of flat, noisy, and correlated channels
-- **Artifact Detection**: ASR-like burst rejection and ICA component analysis
-- **Data Validation**: BIDS structure validation and file integrity checks
-- **Processing Logs**: Detailed logging of all processing stages
-- **Checkpoint System**: Save/load intermediate results for debugging
+---
 
 ## Contact
 
-- **Julius Kricheldorff**: julius@kricheldorff.de
-- **Project Homepage**: https://julius-kricheldorff.com/
-- **Repository**: https://github.com/shichik07/Prior_RDM_Analysis
+Julius Kricheldorff — <julius@kricheldorff.de>
+Repository: <https://github.com/shichik07/Prior_RDM_Analysis>
 
-## Acknowledgments
+---
 
-- Original MATLAB implementation by Julius Kricheldorff and Julia Ficke
-- MNE-Python team for the excellent neuroimaging toolkit
-- Polars team for efficient data processing framework
-- EEGlab community for the original preprocessing methods
+## Changelog
+
+### 2026-12-27
+
+- Pass 1 also saves `<subject>_ica_properties.pdf` with the time course and spectrum of each component; `--stage plots` rebuilds it from a saved ICA.
+
+### 2026-06-23
+
+- Refactor EEG pipeline into two-pass approach: 1 Hz HP + ICA identification (Pass 1) and 0.1 Hz HP + ICA application + epoching (Pass 2).
+- Add human review step via `{subject}_ica_review.json` between passes.
+- Add `--stage ica | final` argument to `run_pipeline.py`.
+- Update README pipeline table and output file list to reflect two-pass structure.
+
+### 2026-06-21
+
+- Add `Last updated` header and `Changelog` section.
+- Replace `black` / `mypy` with `ruff-format` / `pyright` in code quality instructions.
+- Add `pre-commit install` step to code quality section.
