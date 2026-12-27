@@ -6,14 +6,19 @@ Pass 1 (--stage ica)
     components for human review. Produces:
       {subject}_ica.fif              — fitted ICA object
       {subject}_ica_components.png   — topomap of all components
+      {subject}_ica_properties.pdf   — time course + spectrum, one page per component
       {subject}_ica_review.json      — auto-detected exclusions + review flag
 
     After running Pass 1:
-      1. Inspect the component topomap and the ICA .fif in your viewer.
+      1. Inspect the component topomaps and the properties PDF.
       2. Open {subject}_ica_review.json.
       3. Edit confirmed_exclude if the auto-detection missed or over-flagged.
       4. Set "reviewed": true.
       5. Run Pass 2.
+
+Plots only (--stage plots)
+    Rebuilds {subject}_ica_properties.pdf from the saved ICA. Does not refit
+    and does not touch the review JSON.
 
 Pass 2 (--stage final)
     Reloads the raw data, preprocesses with the ERP-appropriate 0.1 Hz
@@ -22,6 +27,7 @@ Pass 2 (--stage final)
 
 Usage:
     python run_pipeline.py --subject ANA60 --stage ica
+    python run_pipeline.py --subject ANA60 --stage plots  # optional, redo the PDF
     # … review JSON …
     python run_pipeline.py --subject ANA60 --stage final
 
@@ -67,6 +73,8 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.figure import Figure
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 mne.set_log_level("WARNING")
@@ -85,6 +93,7 @@ HP_FREQ_ICA: float = 1.0  # Hz — ICA identification pass (removes slow drifts)
 NOTCH_FREQS: list[int] = [50, 100, 150]
 N_ICA: int = 20
 ICA_SEED: int = 97
+PSD_FMAX: float = 80.0  # Hz — upper limit of the component spectra
 TMIN, TMAX = -0.200, 1.000
 BASELINE = (-0.200, 0.0)
 REJECT_CRIT: dict[str, float] = {"eeg": 100e-6, "eog": 200e-6}
@@ -431,6 +440,58 @@ def run_ica(raw: mne.io.BaseRaw) -> mne.preprocessing.ICA:
         print(f"  EOG auto-detection skipped: {exc}")
 
     return ica
+
+
+def save_ica_properties(
+    subject_id: str,
+    ica: mne.preprocessing.ICA,
+    raw: mne.io.BaseRaw,
+    events: np.ndarray,
+    event_id: dict[str, int],
+) -> Path:
+    """Save MNE's property plot of every ICA component to one PDF.
+
+    Each page shows the topomap, single trials and average time course around
+    stimulus onset, the power spectrum, and the variance per trial. Trials are
+    not rejected by amplitude, so artefacts stay visible.
+
+    Args:
+        subject_id: Subject identifier.
+        ica: Fitted ICA object.
+        raw: Preprocessed raw data from Pass 1 (1 Hz HP filtered).
+        events: Events array at current sfreq.
+        event_id: MNE event_id dict.
+
+    Returns:
+        Path to the written PDF.
+    """
+    out: Path = OUTPUT_DIR / subject_id
+    out.mkdir(parents=True, exist_ok=True)
+    pdf_path: Path = out / f"{subject_id}_ica_properties.pdf"
+
+    epochs: mne.Epochs = mne.Epochs(
+        raw,
+        events[np.isin(events[:, 2], ONSET_CODES)],
+        event_id={k: v for k, v in event_id.items() if v in ONSET_CODES},
+        tmin=TMIN,
+        tmax=TMAX,
+        baseline=None,
+        preload=True,
+        verbose=False,
+    )
+    figs: list[Figure] = ica.plot_properties(
+        epochs, picks=list(range(ica.n_components_)), psd_args={"fmax": PSD_FMAX}, show=False, verbose=False
+    )
+    with PdfPages(pdf_path) as pdf:
+        for fig in figs:
+            # MNE draws the time course (third axes) without time labels
+            fig.axes[2].set_xticks(np.arange(TMIN, TMAX + 0.1, 0.2))
+            fig.axes[1].tick_params(labelbottom=False)
+            fig.axes[2].tick_params(labelbottom=True)
+            pdf.savefig(fig, dpi=150)
+            plt.close(fig)
+    print(f"  Component time courses + spectra: {pdf_path.name} ({len(figs)} pages, {len(epochs)} trials)")
+    return pdf_path
 
 
 def save_ica_review(
@@ -981,16 +1042,40 @@ def run_ica_stage(subject_id: str) -> None:
     ica: mne.preprocessing.ICA = run_ica(raw)
 
     print("\n[3/11] Saving ICA outputs for review…")
+    save_ica_properties(subject_id, ica, raw, events, event_id)
     review_path: Path = save_ica_review(subject_id, ica, bad_channels=raw.info["bads"])
 
     elapsed: float = (datetime.now() - t0).total_seconds()
     print(f"\n✅  Pass 1 complete — {elapsed:.0f} s")
     print("\nNext steps:")
     print(f"  1. Inspect: {OUTPUT_DIR / subject_id / (subject_id + '_ica_components.png')}")
-    print("  2. Load ICA in MNE for detailed review if needed.")
+    print(f"  2. Inspect: {OUTPUT_DIR / subject_id / (subject_id + '_ica_properties.pdf')}")
     print(f"  3. Edit confirmed_exclude in: {review_path}")
     print('  4. Set "reviewed": true')
     print(f"  5. Run: python run_pipeline.py --subject {subject_id} --stage final")
+
+
+def run_plots_stage(subject_id: str) -> None:
+    """Rebuild the component property PDF from the ICA saved in Pass 1.
+
+    Args:
+        subject_id: Subject folder name under EEG_DIR.
+
+    Raises:
+        FileNotFoundError: If Pass 1 has not been run for this subject.
+    """
+    ica_path: Path = OUTPUT_DIR / subject_id / f"{subject_id}_ica.fif"
+    if not ica_path.exists():
+        raise FileNotFoundError(f"ICA file not found: {ica_path}\nRun --stage ica first.")
+    ica: mne.preprocessing.ICA = mne.preprocessing.read_ica(str(ica_path), verbose=False)
+
+    print(f"\nPlotting the saved ICA — Subject: {subject_id}")
+    raw: mne.io.BaseRaw
+    events: np.ndarray
+    event_id: dict[str, int]
+    raw, events, event_id = _run_preprocessing(subject_id, hp_freq=HP_FREQ_ICA)
+    pdf_path: Path = save_ica_properties(subject_id, ica, raw, events, event_id)
+    print(f"\n✅  Saved: {pdf_path}")
 
 
 def run_final_stage(subject_id: str) -> None:
@@ -1059,6 +1144,7 @@ def main() -> None:
         epilog="""
 Examples:
   python run_pipeline.py --subject ANA60 --stage ica
+  python run_pipeline.py --subject ANA60 --stage plots
   python run_pipeline.py --subject ANA60 --stage final
 """,
     )
@@ -1069,14 +1155,16 @@ Examples:
     )
     parser.add_argument(
         "--stage",
-        choices=["ica", "final"],
+        choices=["ica", "plots", "final"],
         required=True,
-        help='"ica": fit ICA for human review; "final": apply reviewed ICA and epoch',
+        help='"ica": fit ICA for human review; "plots": redo the component PDF from the saved ICA; "final": apply reviewed ICA and epoch',
     )
     args = parser.parse_args()
 
     if args.stage == "ica":
         run_ica_stage(args.subject)
+    elif args.stage == "plots":
+        run_plots_stage(args.subject)
     else:
         run_final_stage(args.subject)
 
