@@ -1,8 +1,15 @@
 """EEG Artifact Removal Module."""
 
+import contextlib
+import io
+
 import mne
 import numpy as np
+from asrpy.asr import ASR, asr_calibrate, asr_process, clean_windows
 from mne.preprocessing import ICA
+
+ASR_STEP: int = 32  # samples between ASR updates (asrpy default)
+ASR_MIN_CALIBRATION_S: int = 30
 
 
 def detect_bad_channels(raw: mne.io.BaseRaw) -> tuple[mne.io.BaseRaw, dict[str, list[str]]]:
@@ -75,29 +82,93 @@ def detect_bad_channels(raw: mne.io.BaseRaw) -> tuple[mne.io.BaseRaw, dict[str, 
     return raw, rejected_info
 
 
-def apply_asr(raw: mne.io.BaseRaw, cutoff: float = 20.0) -> mne.io.BaseRaw:
-    """Apply Artifact Subspace Reconstruction to continuous EEG data.
+def _asr_process_chunked(data: np.ndarray, asr: ASR, mixing: np.ndarray, threshold: np.ndarray) -> np.ndarray:
+    """Reconstruct bursts chunk by chunk, so long recordings fit in memory.
 
-    Calibrates ASR on segments not covered by BAD annotations, then
-    reconstructs burst artefacts in place across the full recording.
-    The pre/post/between-block BAD annotations added by
-    ``reject_experimental_blocks`` therefore naturally confine calibration
-    to within-experiment data.
+    asrpy's own ``mem_splits`` skips the last update of every split and leaves up
+    to 64 samples there uncleaned. Overlapping chunks that start on the update
+    grid avoid this and give the same result as one pass over the whole recording.
 
     Args:
-        raw: Filtered and resampled raw EEG data with BAD annotations
-             already set for non-experimental periods.
-        cutoff: ASR cutoff in standard deviations. Lower values are more
-                aggressive. 20 is the recommended starting point.
+        data: High-passed data, shape (n_channels, n_samples).
+        asr: ASR object holding the settings and the spectral weighting filter.
+        mixing: Mixing matrix from ``asr_calibrate``.
+        threshold: Threshold matrix from ``asr_calibrate``.
 
     Returns:
-        Raw data with burst artefacts reconstructed in place.
+        Reconstructed data with the same shape as ``data``.
     """
-    from asrpy import ASR
+    n_samples: int = data.shape[1]
+    core: int = 250 * ASR_STEP
+    margin: int = max(1, round(2 * asr.sfreq / ASR_STEP)) * ASR_STEP  # about 2 s, longer than the filter memory
+    lookahead_s: float = asr.win_len / 2
+    delay: int = int(round(lookahead_s * asr.sfreq))
+    padded: np.ndarray = np.pad(data, ((0, 0), (0, margin + delay)))
+    out: np.ndarray = np.empty_like(data)
 
-    asr: ASR = ASR(sfreq=raw.info["sfreq"], cutoff=cutoff)  # pyright: ignore[reportArgumentType]  # asrpy infers int from its default
-    asr.fit(raw)
-    raw = asr.transform(raw)
+    for start in range(0, n_samples, core):
+        stop: int = min(start + core, n_samples)
+        first: int = max(0, start - margin)
+        cleaned: np.ndarray = np.asarray(
+            asr_process(
+                padded[:, first : stop + margin + delay],
+                asr.sfreq,
+                mixing,
+                threshold,
+                windowlen=asr.win_len,
+                lookahead=lookahead_s,
+                stepsize=ASR_STEP,
+                ab=(asr.A, asr.B),
+                mem_splits=1,
+            )
+        )
+        out[:, start:stop] = cleaned[:, start - first + delay : stop - first + delay]
+    return out
+
+
+def apply_asr(raw: mne.io.BaseRaw, cutoff: float = 20.0, hp_freq: float = 1.0) -> mne.io.BaseRaw:
+    """Remove burst artefacts in place with Artifact Subspace Reconstruction.
+
+    Calibrates only on data outside BAD annotations. ASR expects high-passed
+    data, so it runs on a high-passed copy and only the burst activity it finds
+    there is subtracted from ``raw``. Slow activity below ``hp_freq`` is kept.
+
+    Args:
+        raw: Preloaded raw EEG data with BAD annotations already set for
+             non-experimental periods. Channels marked bad are left unchanged.
+        cutoff: ASR cutoff in standard deviations. Lower values are more
+                aggressive; 20 to 30 is the commonly recommended range.
+        hp_freq: High-pass cut-off in Hz of the copy that ASR works on.
+
+    Returns:
+        The same raw object with burst artefacts removed.
+
+    Raises:
+        ValueError: If less than 30 s of data is available for calibration.
+    """
+    sfreq: float = raw.info["sfreq"]
+    picks: np.ndarray = mne.pick_types(raw.info, eeg=True, exclude="bads")
+    highpassed: mne.io.BaseRaw = raw.copy().pick(picks)
+    highpassed.filter(hp_freq, None, verbose=False)
+    # asrpy ignores annotations, so leave the BAD segments out here
+    calibration: np.ndarray = np.asarray(highpassed.get_data(reject_by_annotation="omit"))
+    if calibration.shape[1] < ASR_MIN_CALIBRATION_S * sfreq:
+        raise ValueError(f"ASR needs at least {ASR_MIN_CALIBRATION_S} s of data outside BAD annotations")
+
+    asr: ASR = ASR(sfreq=sfreq, cutoff=cutoff)  # pyright: ignore[reportArgumentType]  # asrpy infers int from its default
+    # asrpy prints a misleading "use cleaner data" hint when every window is clean
+    with contextlib.redirect_stdout(io.StringIO()):
+        clean: np.ndarray = clean_windows(
+            calibration, sfreq, max_bad_chans=asr.max_bad_chans, win_len=asr.win_len, win_overlap=asr.win_overlap
+        )[0]
+
+    calibrated: tuple[np.ndarray, np.ndarray] = asr_calibrate(clean, sfreq, cutoff=cutoff, ab=(asr.A, asr.B))  # pyright: ignore[reportArgumentType, reportAssignmentType]  # asrpy infers int; SciPy sqrtm stub
+    mixing: np.ndarray = np.asarray(calibrated[0])
+    threshold: np.ndarray = np.asarray(calibrated[1])
+
+    data: np.ndarray = np.asarray(highpassed.get_data())
+    burst: np.ndarray = data - _asr_process_chunked(data, asr, mixing, threshold)
+    raw.apply_function(lambda x: x - burst, picks=picks, channel_wise=False, verbose=False)
     return raw
 
 

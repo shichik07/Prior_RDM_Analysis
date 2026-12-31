@@ -28,7 +28,7 @@ dependencies = [
     "mne-bids>=0.15.0",
     # Data processing
     "polars>=0.20.0",
-    "numpy>=1.25.0",
+    "numpy>=1.25.0,<2.4",  # asrpy 0.0.8 crashes on NumPy 2.4
     "pandas>=2.1.0",
     "scipy>=1.11.0",
     # Machine learning and artifact rejection

@@ -28,11 +28,13 @@ EEG_CHANNELS: list[str] = [
     *("CP5", "CP1", "CPz", "CP2", "CP6", "P7", "P3", "P1", "Pz", "P2", "P4", "P8", "POz", "O1", "O2"),
 ]
 FRONTAL_GAIN: dict[str, float] = {"Fp1": 1.0, "Fp2": 1.0, "F7": 0.5, "F3": 0.5, "Fz": 0.5, "F4": 0.5, "F8": 0.5}
+BURST_TRIALS: list[int] = [9, 22]
+BURST_GAIN: dict[str, float] = {"T7": 1.0, "C3": 0.6, "CP5": 0.6, "FC5": 0.5, "P7": 0.4}
 ONSET_CODES: list[int] = run_pipeline.ONSET_CODES * 2
 
 
 def write_recording(eeg_dir: Path, subject_id: str, seed: int) -> None:
-    """Write a synthetic BrainVision recording with blinks and one flat channel.
+    """Write a synthetic BrainVision recording with blinks, two bursts and one flat channel.
 
     The header names a generic data file, like the real recordings whose
     internal filenames do not match the files on disk.
@@ -57,6 +59,12 @@ def write_recording(eeg_dir: Path, subject_id: str, seed: int) -> None:
     blink: np.ndarray = 150.0 * np.exp(-0.5 * (((times % 4.0) - 2.0) / 0.08) ** 2)
     gains: np.ndarray = np.array([FRONTAL_GAIN.get(ch, 0.05) for ch in EEG_CHANNELS])
     eeg += gains[:, None] * blink
+    # A 250 µV muscle-like burst during two trials, strongest over the left temporal lobe
+    burst: np.ndarray = np.zeros(n_samples)
+    for trial in BURST_TRIALS:
+        centre_s: float = first_onset_s + trial * TRIAL_S + 0.4
+        burst += 250.0 * np.exp(-0.5 * ((times - centre_s) / 0.1) ** 2) * np.sin(2 * np.pi * 30 * times)
+    eeg += np.array([BURST_GAIN.get(ch, 0.0) for ch in EEG_CHANNELS])[:, None] * burst
     eeg[EEG_CHANNELS.index(FLAT_CHANNEL)] = 0.0
     heog: np.ndarray = rng.normal(scale=5.0, size=n_samples)
     veog: np.ndarray = blink + rng.normal(scale=5.0, size=n_samples)
@@ -149,7 +157,7 @@ def check_and_approve_review(output_dir: Path, subject_id: str) -> None:
 
 
 def check_final_outputs(output_dir: Path, subject_id: str) -> None:
-    """Check that Pass 2 removed the blinks and saved usable epochs.
+    """Check that Pass 2 removed blinks and bursts and saved usable epochs.
 
     Args:
         output_dir: Pipeline output directory.
@@ -168,7 +176,9 @@ def check_final_outputs(output_dir: Path, subject_id: str) -> None:
         metadata: pd.DataFrame = pd.read_csv(out / f"{subject_id}_epoch_metadata_{lock}.csv")
         assert metadata["condition"].value_counts().to_dict() == dict.fromkeys(run_pipeline.COND_MAP.values(), 8)
     assert (out / f"{subject_id}_cpp_qc.png").exists()
-    assert (out / f"{subject_id}_processing_log.txt").exists()
+    log: str = (out / f"{subject_id}_processing_log.txt").read_text()
+    n_without_asr: int = len(ONSET_CODES) - len(BURST_TRIALS)
+    assert f"Epochs kept w/o ASR:    {n_without_asr} stimulus, {n_without_asr} response" in log
 
 
 def test_single_subject(pipeline_dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
