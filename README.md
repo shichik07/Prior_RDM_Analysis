@@ -1,6 +1,6 @@
 # Prior RDM Analysis
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-31
 
 EEG and behavioural analysis pipeline for *Informed Visual Decisions in Parkinson's Disease* — Carl von Ossietzky Universität Oldenburg.
 
@@ -61,11 +61,13 @@ python src/extract/eeg/run_pipeline.py --subject ANA60 --stage ica
 
 ### Pass 2 — Final preprocessing (`--stage final`)
 
-Reloads the raw data, preprocesses with the ERP-appropriate 0.1 Hz high-pass, applies the human-confirmed ICA components, and extracts epochs.
+Reloads the raw data, preprocesses with the ERP-appropriate 0.1 Hz high-pass, applies the human-confirmed ICA components, removes remaining bursts with ASR, and extracts epochs.
 
 ```bash
 python src/extract/eeg/run_pipeline.py --subject ANA60 --stage final
 ```
+
+**Artifact Subspace Reconstruction (ASR)** repairs short, high-amplitude bursts instead of dropping the trial. It is calibrated on in-task data only. Bursts are found in a 1 Hz high-passed copy and subtracted from the 0.1 Hz data, so slow activity such as the CPP is not touched by drift-triggered corrections. Set the strength with `ASR_CUTOFF` in `run_pipeline.py` (default 20 SD; lower removes more). The voltage thresholds stay on as a safety net. The processing log reports how much data ASR changed and how many epochs would have been kept without it.
 
 ### Pipeline steps
 
@@ -83,11 +85,12 @@ python src/extract/eeg/run_pipeline.py --subject ANA60 --stage final
 | 10 | Reference | Average reference (FCz included) |
 | 11† | ICA | 20 components, Picard (seed=97); auto EOG detection (Pass 1 only) |
 | 12† | Human review | Edit `*_ica_review.json`, set `"reviewed": true` (Pass 1 only) |
-| 11‡ | Apply ICA | Confirmed components removed; bad channels interpolated (Pass 2 only) |
-| 12‡ | Stimulus epochs | Onset codes 31–64, −200 to 1000 ms, baseline −200 to 0 ms (Pass 2 only) |
-| 13‡ | Response epochs | Response codes 131–168, −1000 to 500 ms, baseline −1000 to −800 ms (Pass 2 only) |
-| 14‡ | Epoch rejection | EEG > 100 µV or EOG > 200 µV dropped (Pass 2 only) |
-| 15‡ | Save + QC | `.fif` files, metadata CSVs, CPP ERP QC figure, log (Pass 2 only) |
+| 11‡ | Apply ICA | Confirmed components removed (Pass 2 only) |
+| 12‡ | ASR | `asrpy`, cutoff 20 SD, calibrated on in-task data; bad channels interpolated afterwards (Pass 2 only) |
+| 13‡ | Stimulus epochs | Onset codes 31–64, −200 to 1000 ms, baseline −200 to 0 ms (Pass 2 only) |
+| 14‡ | Response epochs | Response codes 131–168, −1000 to 500 ms, baseline −1000 to −800 ms (Pass 2 only) |
+| 15‡ | Epoch rejection | EEG > 100 µV or EOG > 200 µV dropped (Pass 2 only) |
+| 16‡ | Save + QC | `.fif` files, metadata CSVs, CPP ERP QC figure, log (Pass 2 only) |
 
 **Outputs** (written to `data/processed/eeg/<subject>/`):
 
@@ -177,6 +180,12 @@ Repository: <https://github.com/shichik07/Prior_RDM_Analysis>
 ---
 
 ## Changelog
+
+### 2026-12-31
+
+- Pass 2 removes bursts with Artifact Subspace Reconstruction (ASR) after ICA; Pass 1 and existing review files are unaffected.
+- Fix `apply_asr`: calibrate on in-task data only, ignore slow drift, handle data after ICA, and work on long recordings.
+- Require NumPy < 2.4, because `asrpy` 0.0.8 crashes on newer versions.
 
 ### 2026-12-27
 

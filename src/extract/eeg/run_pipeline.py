@@ -22,8 +22,8 @@ Plots only (--stage plots)
 
 Pass 2 (--stage final)
     Reloads the raw data, preprocesses with the ERP-appropriate 0.1 Hz
-    high-pass, applies the reviewed ICA components, and extracts stimulus-
-    and response-locked epochs.
+    high-pass, applies the reviewed ICA components, removes remaining bursts
+    with ASR, and extracts stimulus- and response-locked epochs.
 
 Usage:
     python run_pipeline.py --subject ANA60 --stage ica
@@ -49,10 +49,12 @@ Pass 1 continues:
 
 Pass 2 continues:
     11. Restore bad channels from review JSON
-    12. Apply confirmed ICA components + interpolate bad channels
-    13. Extract stimulus-locked epochs  (−200 to 1000 ms)
-    14. Extract response-locked epochs (−1000 to 500 ms)
-    15. Save checkpoints + CPP QC figure
+    12. Apply confirmed ICA components
+    13. Remove bursts with ASR (calibrated on in-task data), then interpolate
+        bad channels
+    14. Extract stimulus-locked epochs  (−200 to 1000 ms)
+    15. Extract response-locked epochs (−1000 to 500 ms)
+    16. Save checkpoints + CPP QC figure
 """
 
 import argparse
@@ -73,6 +75,7 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+from artifacts import apply_asr
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
@@ -94,6 +97,7 @@ NOTCH_FREQS: list[int] = [50, 100, 150]
 N_ICA: int = 20
 ICA_SEED: int = 97
 PSD_FMAX: float = 80.0  # Hz — upper limit of the component spectra
+ASR_CUTOFF: float = 20.0  # SD — lower removes more; 20 to 30 is the usual range
 TMIN, TMAX = -0.200, 1.000
 BASELINE = (-0.200, 0.0)
 REJECT_CRIT: dict[str, float] = {"eeg": 100e-6, "eog": 200e-6}
@@ -586,32 +590,102 @@ def load_ica_review(subject_id: str) -> dict[str, Any]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Pass 2 · Apply ICA + interpolate
+# Pass 2 · Apply ICA, ASR and interpolation
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def apply_ica_and_interpolate(raw: mne.io.BaseRaw, ica: mne.preprocessing.ICA) -> mne.io.BaseRaw:
-    """Apply confirmed ICA exclusions and interpolate bad channels.
+def apply_ica(raw: mne.io.BaseRaw, ica: mne.preprocessing.ICA) -> mne.io.BaseRaw:
+    """Remove the confirmed ICA components in place.
 
     Args:
         raw: Final-pass preprocessed raw data.
         ica: ICA object with confirmed_exclude set in ica.exclude.
 
     Returns:
-        Cleaned raw data with bad channels interpolated.
+        Raw data without the excluded components.
     """
     if ica.exclude:
         ica.apply(raw, verbose=False)
         print(f"  ICA applied: removed components {ica.exclude}")
     else:
         print("  ICA: no components to remove")
+    return raw
 
+
+def interpolate_bads(raw: mne.io.BaseRaw) -> mne.io.BaseRaw:
+    """Interpolate bad channels in place.
+
+    Args:
+        raw: Cleaned raw data with bad channels in raw.info['bads'].
+
+    Returns:
+        Raw data with bad channels interpolated.
+    """
     if raw.info["bads"]:
         bads_before: list[str] = raw.info["bads"][:]
         raw.interpolate_bads(reset_bads=True, verbose=False)
         print(f"  Interpolated bad channels: {bads_before}")
-
     return raw
+
+
+def count_kept_epochs(raw: mne.io.BaseRaw, events: np.ndarray) -> tuple[int, int]:
+    """Count the epochs that pass the voltage thresholds, without saving them.
+
+    Args:
+        raw: Cleaned raw data.
+        events: Events array at current sfreq.
+
+    Returns:
+        Tuple of (stimulus-locked, response-locked) epochs kept.
+    """
+    windows: list[tuple[list[int], float, float, tuple[float, float]]] = [
+        (ONSET_CODES, TMIN, TMAX, BASELINE),
+        (RESP_CODES, RESP_TMIN, RESP_TMAX, RESP_BASELINE),
+    ]
+    kept: list[int] = []
+    for codes, tmin, tmax, baseline in windows:
+        selected: np.ndarray = events[np.isin(events[:, 2], codes)]
+        if len(selected) == 0:
+            kept.append(0)
+            continue
+        epochs: mne.Epochs = mne.Epochs(
+            raw, selected, tmin=tmin, tmax=tmax, baseline=baseline, reject=REJECT_CRIT, verbose=False
+        )
+        epochs.drop_bad(verbose=False)
+        kept.append(len(epochs))
+    return kept[0], kept[1]
+
+
+def clean_bursts(raw: mne.io.BaseRaw, events: np.ndarray) -> tuple[mne.io.BaseRaw, list[str]]:
+    """Remove bursts with ASR, interpolate bad channels, and report the effect.
+
+    Args:
+        raw: Raw data after ICA, with bad channels still marked.
+        events: Events array at current sfreq.
+
+    Returns:
+        Tuple of (cleaned raw data, summary lines for the processing log).
+    """
+    before: mne.io.BaseRaw = raw.copy()
+    raw = apply_asr(raw, cutoff=ASR_CUTOFF)
+
+    diff: mne.io.BaseRaw = before.copy().pick("eeg")
+    diff.apply_function(lambda x: x - raw.get_data(picks="eeg"), channel_wise=False, verbose=False)
+    in_task: np.ndarray = np.asarray(diff.get_data(reject_by_annotation="omit", verbose=False))
+    changed_pct: float = 100 * float(np.mean(np.abs(in_task).max(axis=0) > 1e-6))
+
+    raw = interpolate_bads(raw)
+    n_stim: int
+    n_resp: int
+    n_stim, n_resp = count_kept_epochs(before.interpolate_bads(reset_bads=True, verbose=False), events)
+    summary: list[str] = [
+        f"ASR cutoff:             {ASR_CUTOFF} SD",
+        f"ASR changed (> 1 µV):   {changed_pct:.1f} % of in-task data",
+        f"Epochs kept w/o ASR:    {n_stim} stimulus, {n_resp} response",
+    ]
+    for line in summary:
+        print(f"  {line}")
+    return raw, summary
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -933,16 +1007,18 @@ def save_checkpoints(
     ica: mne.preprocessing.ICA,
     epochs_stim: mne.Epochs,
     epochs_resp: mne.Epochs | None,
+    asr_summary: list[str],
     t_start: datetime,
 ) -> Path:
     """Save all Pass-2 outputs: cleaned raw, ICA, epochs, metadata, QC figure, log.
 
     Args:
         subject_id: Subject identifier.
-        raw: Final cleaned raw data (ICA applied, bad channels interpolated).
+        raw: Final cleaned raw data (ICA and ASR applied, bad channels interpolated).
         ica: ICA object with confirmed exclusions.
         epochs_stim: Stimulus-locked epochs.
         epochs_resp: Response-locked epochs, or None.
+        asr_summary: ASR summary lines from clean_bursts.
         t_start: Pipeline start time for elapsed-time logging.
 
     Returns:
@@ -987,6 +1063,7 @@ def save_checkpoints(
         f"N channels:             {len(raw.ch_names)}",
         f"Bad channels:           {raw.info.get('bads', [])}",
         f"ICA excluded:           {ica.exclude}",
+        *asr_summary,
         "",
         f"Stimulus epochs total:  {nst}",
         f"Stimulus epochs kept:   {ns}  ({100 * ns / nst:.1f} %)" if nst else "Stimulus epochs kept:   0",
@@ -1032,16 +1109,16 @@ def run_ica_stage(subject_id: str) -> None:
     print(f"High-pass: {HP_FREQ_ICA} Hz")
     print(hr)
 
-    print("\n[1/11] Loading and preprocessing (1 Hz HP)…")
+    print("\n[1/3] Loading and preprocessing (1 Hz HP)…")
     raw: mne.io.BaseRaw
     events: np.ndarray
     event_id: dict[str, int]
     raw, events, event_id = _run_preprocessing(subject_id, hp_freq=HP_FREQ_ICA)
 
-    print("\n[2/11] Fitting ICA…")
+    print("\n[2/3] Fitting ICA…")
     ica: mne.preprocessing.ICA = run_ica(raw)
 
-    print("\n[3/11] Saving ICA outputs for review…")
+    print("\n[3/3] Saving ICA outputs for review…")
     save_ica_properties(subject_id, ica, raw, events, event_id)
     review_path: Path = save_ica_review(subject_id, ica, bad_channels=raw.info["bads"])
 
@@ -1079,7 +1156,7 @@ def run_plots_stage(subject_id: str) -> None:
 
 
 def run_final_stage(subject_id: str) -> None:
-    """Pass 2: load reviewed ICA, preprocess with 0.1 Hz HP, apply ICA, epoch.
+    """Pass 2: load reviewed ICA, preprocess with 0.1 Hz HP, apply ICA and ASR, epoch.
 
     Args:
         subject_id: Subject folder name under EEG_DIR.
@@ -1094,7 +1171,7 @@ def run_final_stage(subject_id: str) -> None:
     print(f"High-pass: {HP_FREQ} Hz")
     print(hr)
 
-    print("\n[1/15] Loading ICA review…")
+    print("\n[1/7] Loading ICA review…")
     review: dict[str, Any] = load_ica_review(subject_id)
     ica_path: Path = OUTPUT_DIR / subject_id / review["ica_file"]
     ica: mne.preprocessing.ICA = mne.preprocessing.read_ica(str(ica_path), verbose=False)
@@ -1102,7 +1179,7 @@ def run_final_stage(subject_id: str) -> None:
     print(f"  Confirmed exclusions: {ica.exclude}")
     print(f"  Notes: {review.get('notes', '')}")
 
-    print("\n[2/15] Loading and preprocessing (0.1 Hz HP)…")
+    print("\n[2/7] Loading and preprocessing (0.1 Hz HP)…")
     raw: mne.io.BaseRaw
     events: np.ndarray
     event_id: dict[str, int]
@@ -1114,18 +1191,22 @@ def run_final_stage(subject_id: str) -> None:
         raw.info["bads"] = sorted(set(raw.info["bads"] + pass1_bads))
         print(f"  Restored Pass-1 bad channels: {pass1_bads}")
 
-    print("\n[3/15] Applying ICA and interpolating bad channels…")
-    raw = apply_ica_and_interpolate(raw, ica)
+    print("\n[3/7] Applying ICA…")
+    raw = apply_ica(raw, ica)
 
-    print("\n[4/15] Extracting stimulus-locked epochs…")
+    print("\n[4/7] Removing bursts with ASR and interpolating bad channels…")
+    asr_summary: list[str]
+    raw, asr_summary = clean_bursts(raw, events)
+
+    print("\n[5/7] Extracting stimulus-locked epochs…")
     epochs_stim: mne.Epochs = extract_epochs(raw, events, event_id)
 
-    print("\n[5/15] Extracting response-locked epochs…")
+    print("\n[6/7] Extracting response-locked epochs…")
     epochs_resp: mne.Epochs | None = extract_response_epochs(raw, events, event_id)
 
     print(f"\n{hr}")
-    print("[6/15] Saving checkpoints and generating CPP QC figure…")
-    save_checkpoints(subject_id, raw, ica, epochs_stim, epochs_resp, t0)
+    print("[7/7] Saving checkpoints and generating CPP QC figure…")
+    save_checkpoints(subject_id, raw, ica, epochs_stim, epochs_resp, asr_summary, t0)
 
     elapsed: float = (datetime.now() - t0).total_seconds()
     print(f"\n✅  Pass 2 complete — {elapsed:.0f} s")
@@ -1157,7 +1238,7 @@ Examples:
         "--stage",
         choices=["ica", "plots", "final"],
         required=True,
-        help='"ica": fit ICA for human review; "plots": redo the component PDF from the saved ICA; "final": apply reviewed ICA and epoch',
+        help='"ica": fit ICA for human review; "plots": redo the component PDF from the saved ICA; "final": apply reviewed ICA and ASR, then epoch',
     )
     args = parser.parse_args()
 
